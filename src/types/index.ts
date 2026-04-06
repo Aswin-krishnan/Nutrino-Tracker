@@ -1,0 +1,38 @@
+export type GoalType = 'bulking' | 'cutting' | 'maintenance';
+export type Gender = 'male' | 'female';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
+
+export interface UserProfile {
+  weight: number; // in kg
+  height: number; // in cm
+  age: number;
+  gender: Gender;
+  activityLevel: ActivityLevel;
+  goal: GoalType;
+  targetCalories: number;
+  macroSplit: {
+    protein: number; // in grams
+    carbs: number; // in grams
+    fats: number; // in grams
+  };
+}
+
+export interface FoodItem {
+  id: string;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  quantity: number; // in grams or servings
+  quantityUnit: string;
+}
+
+export interface DailyLog {
+  date: string; // YYYY-MM-DD format
+  foods: FoodItem[];
+  totalCalories: number;
+  totalProtein: number;
+  totalCarbs: number;
+  totalFats: number;
+}
