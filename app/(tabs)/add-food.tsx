@@ -1,8 +1,15 @@
-import React, { useState, useEffect, useContext, useMemo, useCallback } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
-import { FoodItem, CustomFoodTemplate } from '../../src/types';
-import { addFoodToLog, saveCustomFoodTemplate, getCustomFoodTemplates } from '../../src/utils/storage';
-import { getLocalDateString } from '../../src/utils/date';
+import React, { useState, useContext, useMemo, useCallback, useRef, useEffect } from 'react';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Keyboard, KeyboardAvoidingView, Platform, Animated } from 'react-native';
+import { FoodItem, CustomFoodTemplate, MealType } from '../../src/types';
+import {
+  addFoodToLog,
+  saveCustomFoodTemplate,
+  getCustomFoodTemplates,
+  deleteCustomFoodTemplate,
+  getRecentTemplateIds,
+  pushRecentTemplateId,
+} from '../../src/utils/storage';
+import { getLocalDateString, guessMealType } from '../../src/utils/date';
 import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,45 +17,76 @@ import { ThemeContext } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { useFocusEffect } from 'expo-router';
 
+const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
+  { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
+  { key: 'lunch',     label: 'Lunch',     icon: 'utensils' },
+  { key: 'dinner',    label: 'Dinner',    icon: 'moon' },
+  { key: 'snack',     label: 'Snack',     icon: 'cookie-bite' },
+];
+
 export default function AddFoodScreen() {
   const { theme } = useContext(ThemeContext);
   const isDark = theme === 'dark';
 
   const [mode, setMode] = useState<'search' | 'create'>('search');
-  
-  // Search State
+
+  // Search state
   const [searchQuery, setSearchQuery] = useState('');
   const [multiplierVal, setMultiplierVal] = useState('1');
-  const [logUnit, setLogUnit] = useState('grams'); // Current unit for logging
+  const [logUnit, setLogUnit] = useState('grams');
 
   const { selectedDate } = useDate();
   const logDate = useMemo(() => getLocalDateString(selectedDate), [selectedDate]);
 
-  useFocusEffect(
-    useCallback(() => {
-      // Refresh custom foods on focus
-      const load = async () => {
-        const db = await getCustomFoodTemplates();
-        setCustomFoods(db);
-      };
-      load();
-    }, [])
-  );
-  
+  // Custom templates + recents
   const [customFoods, setCustomFoods] = useState<CustomFoodTemplate[]>([]);
-  const allFoods = useMemo(() => [...LOCAL_FOOD_DB, ...customFoods], [customFoods]);
-  const [selectedTemplate, setSelectedTemplate] = useState<CustomFoodTemplate | null>(null);
+  const [recentIds, setRecentIds] = useState<string[]>([]);
 
-  // Create Form State
+  const allFoods = useMemo(() => [...LOCAL_FOOD_DB, ...customFoods], [customFoods]);
+
+  // Selection / template editing
+  const [selectedTemplate, setSelectedTemplate] = useState<CustomFoodTemplate | null>(null);
+  const [mealType, setMealType] = useState<MealType>(guessMealType());
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+
+  // Custom food form state
   const [cName, setCName] = useState('');
-  const [cQty, setCQty] = useState('100');
+  const [cQty, setCQty]   = useState('100');
   const [cUnit, setCUnit] = useState('grams');
   const [cKcal, setCKcal] = useState('0');
-  const [cPro, setCPro] = useState('0');
+  const [cPro, setCPro]   = useState('0');
   const [cCarb, setCCarb] = useState('0');
-  const [cFat, setCFat] = useState('0');
+  const [cFat, setCFat]   = useState('0');
 
-  // Theme configuration
+  // Toast (success/error feedback)
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ message, tone });
+    Animated.timing(toastOpacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+    toastTimer.current = setTimeout(() => {
+      Animated.timing(toastOpacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => {
+        setToast(null);
+      });
+    }, 1800);
+  };
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    (async () => {
+      setCustomFoods(await getCustomFoodTemplates());
+      setRecentIds(await getRecentTemplateIds());
+      setMealType(guessMealType());
+    })();
+  }, []));
+
+  // Theme
   const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f8fafc', '#f1f5f9', '#e2e8f0']) as readonly [string, string, ...string[]];
   const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#fff';
   const textPrimary = isDark ? '#f8fafc' : '#1e293b';
@@ -56,26 +94,28 @@ export default function AddFoodScreen() {
   const inputBg = isDark ? 'rgba(15, 23, 42, 0.8)' : '#f8fafc';
   const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#cbd5e1';
 
-  // Computed Macros for Logging Multiplier
+  // Computed scale factor
   const factor = useMemo(() => {
     if (!selectedTemplate) return 0;
     const isPieceBased = selectedTemplate.baseUnit !== 'grams';
     const currentVal = parseFloat(multiplierVal) || 0;
-    
     if (isPieceBased && logUnit === 'grams' && selectedTemplate.gramsPerPiece) {
-      // User entered grams for a piece-based food
-      // factor = (logged_grams / grams_per_piece) / baseQuantity
       return (currentVal / selectedTemplate.gramsPerPiece) / (selectedTemplate.baseQuantity || 1);
     }
-    
-    // Normal scaling
     return currentVal / (selectedTemplate.baseQuantity || 1);
   }, [selectedTemplate, multiplierVal, logUnit]);
+
+  // Recent templates resolved to objects, in original order.
+  const recentFoods = useMemo(() => {
+    const map = new Map(allFoods.map(f => [f.id, f] as const));
+    return recentIds.map(id => map.get(id)).filter(Boolean) as CustomFoodTemplate[];
+  }, [recentIds, allFoods]);
 
   const handleSelectTemplate = (template: CustomFoodTemplate) => {
     setSelectedTemplate(template);
     setMultiplierVal(template.baseQuantity.toString());
-    setLogUnit(template.baseUnit); // Initialize with default unit
+    setLogUnit(template.baseUnit);
+    setMealType(guessMealType());
     Keyboard.dismiss();
     setSearchQuery('');
   };
@@ -88,230 +128,337 @@ export default function AddFoodScreen() {
         id: Date.now().toString(),
         name: selectedTemplate.name,
         calories: Math.round(selectedTemplate.baseCalories * factor),
-        protein: Math.round(selectedTemplate.baseProtein * factor),
-        carbs: Math.round(selectedTemplate.baseCarbs * factor),
-        fats: Math.round(selectedTemplate.baseFats * factor),
+        protein:  Math.round(selectedTemplate.baseProtein  * factor),
+        carbs:    Math.round(selectedTemplate.baseCarbs    * factor),
+        fats:     Math.round(selectedTemplate.baseFats     * factor),
         quantity: parseFloat(multiplierVal) || 0,
-        quantityUnit: logUnit
+        quantityUnit: logUnit,
+        mealType,
+        loggedAt: new Date().toISOString(),
       };
       await addFoodToLog(logDate, finalItem);
-      // Removed annoying alert as requested
+      await pushRecentTemplateId(selectedTemplate.id);
+      setRecentIds(await getRecentTemplateIds());
+      showToast(`Added to ${mealType}`);
       setSelectedTemplate(null);
       setMultiplierVal('1');
     } catch (e: any) {
       console.error('Log Food Error:', e);
-      Alert.alert('Log Error', 'Something went wrong while saving this meal. Please try again.');
+      showToast("Couldn't save — try again", 'error');
     }
+  };
+
+  // Editing custom template (re-uses Create form)
+  const startEditingTemplate = (t: CustomFoodTemplate) => {
+    setMode('create');
+    setEditingTemplateId(t.id);
+    setCName(t.name);
+    setCQty(t.baseQuantity.toString());
+    setCUnit(t.baseUnit);
+    setCKcal(t.baseCalories.toString());
+    setCPro(t.baseProtein.toString());
+    setCCarb(t.baseCarbs.toString());
+    setCFat(t.baseFats.toString());
+  };
+
+  const resetCreateForm = () => {
+    setEditingTemplateId(null);
+    setCName(''); setCQty('100'); setCUnit('grams');
+    setCKcal('0'); setCPro('0'); setCCarb('0'); setCFat('0');
   };
 
   const handleSaveCustom = async () => {
     Keyboard.dismiss();
     if (!cName.trim() || !cQty || !cUnit) {
-      Alert.alert("Missing Fields", "Please name your food and give it a base tracking quantity.");
+      showToast('Add a name and a base quantity', 'error');
       return;
     }
+    const id = editingTemplateId ?? `custom_${Date.now()}`;
     const nft: CustomFoodTemplate = {
-      id: `custom_${Date.now()}`,
+      id,
       name: cName.trim(),
       baseQuantity: parseFloat(cQty) || 100,
       baseUnit: cUnit.trim(),
       baseCalories: parseFloat(cKcal) || 0,
-      baseProtein: parseFloat(cPro) || 0,
-      baseCarbs: parseFloat(cCarb) || 0,
-      baseFats: parseFloat(cFat) || 0
+      baseProtein:  parseFloat(cPro)  || 0,
+      baseCarbs:    parseFloat(cCarb) || 0,
+      baseFats:     parseFloat(cFat)  || 0,
     };
     await saveCustomFoodTemplate(nft);
-    setCustomFoods(prev => [...prev, nft]);
-    Alert.alert("Template Saved", "You can now search and reuse this food securely!");
+    setCustomFoods(await getCustomFoodTemplates());
+    showToast(editingTemplateId ? 'Food updated' : 'Food saved');
+    resetCreateForm();
     setMode('search');
   };
 
-  // Render Search List
+  const handleDeleteCustom = (t: CustomFoodTemplate) => {
+    Alert.alert('Delete custom food?', `Remove "${t.name}" from your custom foods? Existing logs aren't affected.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          await deleteCustomFoodTemplate(t.id);
+          setCustomFoods(await getCustomFoodTemplates());
+          showToast('Deleted');
+        }
+      }
+    ]);
+  };
+
+  // Search results — case-insensitive substring match
   const results = allFoods.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()));
+
+  const isCustom = (id: string) => id.startsWith('custom_');
 
   return (
     <LinearGradient colors={bgColors} style={styles.container}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        
-        <View style={styles.headerBlock}>
-          <Text style={[styles.header, {color: textPrimary}]}>Food Registry</Text>
-          <Text style={[styles.subtext, {color: textSecondary}]}>Search the database or build distinct nutritional templates.</Text>
-        </View>
 
-        <View style={styles.tabRow}>
-          <TouchableOpacity onPress={() => setMode('search')} style={[styles.tabBtn, mode === 'search' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
-            <Text style={[styles.tabText, {color: mode === 'search' ? '#fff' : textSecondary}]}>DATABASE</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setMode('create')} style={[styles.tabBtn, mode === 'create' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
-            <Text style={[styles.tabText, {color: mode === 'create' ? '#fff' : textSecondary}]}>CREATE CUSTOM</Text>
-          </TouchableOpacity>
-        </View>
+          <View style={styles.headerBlock}>
+            <Text style={[styles.header, {color: textPrimary}]}>Add food</Text>
+            <Text style={[styles.subtext, {color: textSecondary}]}>Search the database, reuse recents, or create your own.</Text>
+          </View>
 
-        {mode === 'search' ? (
-          <View>
-            {!selectedTemplate ? (
-              <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
-                <View style={[styles.searchContainer, {backgroundColor: inputBg, borderColor}]}>
-                  <Ionicons name="search" size={20} color={textSecondary} style={{marginRight: 10}} />
-                  <TextInput 
-                    style={[styles.searchInput, {color: textPrimary}]}
-                    placeholder="e.g. Cooked White Rice, Idli..."
-                    placeholderTextColor={textSecondary}
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                  />
-                  {searchQuery.length > 0 && (
-                    <TouchableOpacity onPress={() => setSearchQuery('')}>
-                      <Ionicons name="close-circle" size={20} color={textSecondary}/>
-                    </TouchableOpacity>
+          <View style={styles.tabRow}>
+            <TouchableOpacity onPress={() => { setMode('search'); resetCreateForm(); }} style={[styles.tabBtn, mode === 'search' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
+              <Text style={[styles.tabText, {color: mode === 'search' ? '#fff' : textSecondary}]}>SEARCH</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setMode('create')} style={[styles.tabBtn, mode === 'create' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
+              <Text style={[styles.tabText, {color: mode === 'create' ? '#fff' : textSecondary}]}>CREATE NEW</Text>
+            </TouchableOpacity>
+          </View>
+
+          {mode === 'search' ? (
+            <View>
+              {!selectedTemplate ? (
+                <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
+                  <View style={[styles.searchContainer, {backgroundColor: inputBg, borderColor}]}>
+                    <Ionicons name="search" size={20} color={textSecondary} style={{marginRight: 10}} />
+                    <TextInput
+                      style={[styles.searchInput, {color: textPrimary}]}
+                      placeholder="Search foods e.g. idli, whey, mango"
+                      placeholderTextColor={textSecondary}
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                    />
+                    {searchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setSearchQuery('')}>
+                        <Ionicons name="close-circle" size={20} color={textSecondary}/>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {searchQuery.length === 0 && recentFoods.length > 0 && (
+                    <View style={{marginTop: 5}}>
+                      <Text style={[styles.recentHeader, {color: textSecondary}]}>RECENTLY LOGGED</Text>
+                      {recentFoods.map(f => (
+                        <TouchableOpacity key={f.id} style={[styles.resultItem, {borderColor}]} onPress={() => handleSelectTemplate(f)}>
+                          <View style={{flex: 1}}>
+                            <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
+                            <Text style={[styles.resultSub, {color: textSecondary}]}>{f.baseQuantity} {f.baseUnit} • {f.baseCalories} kcal</Text>
+                          </View>
+                          <Ionicons name="time-outline" size={18} color={textSecondary} />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   )}
-                </View>
 
-                {searchQuery.length === 0 && customFoods.length > 0 && (
-                  <View style={{marginTop: 5}}>
-                    <Text style={[styles.recentHeader, {color: textSecondary}]}>MY CREATED FOODS</Text>
-                    {customFoods.slice(0, 5).map(f => (
-                      <TouchableOpacity key={f.id} style={[styles.resultItem, {borderColor}]} onPress={() => handleSelectTemplate(f)}>
+                  {searchQuery.length === 0 && customFoods.length > 0 && (
+                    <View style={{marginTop: 15}}>
+                      <Text style={[styles.recentHeader, {color: textSecondary}]}>YOUR CUSTOM FOODS</Text>
+                      {customFoods.map(f => (
+                        <View key={f.id} style={[styles.resultItem, {borderColor, flexDirection: 'row', alignItems: 'center'}]}>
+                          <TouchableOpacity style={{flex: 1}} onPress={() => handleSelectTemplate(f)}>
+                            <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
+                            <Text style={[styles.resultSub, {color: textSecondary}]}>{f.baseQuantity} {f.baseUnit} • {f.baseCalories} kcal</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => startEditingTemplate(f)} style={styles.iconBtn}>
+                            <Ionicons name="pencil" size={18} color={textSecondary} />
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => handleDeleteCustom(f)} style={styles.iconBtn}>
+                            <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {searchQuery.length > 0 && results.map(f => (
+                    <View key={f.id} style={[styles.resultItem, {borderColor, flexDirection: 'row', alignItems: 'center'}]}>
+                      <TouchableOpacity style={{flex: 1}} onPress={() => handleSelectTemplate(f)}>
                         <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
                         <Text style={[styles.resultSub, {color: textSecondary}]}>{f.baseQuantity} {f.baseUnit} • {f.baseCalories} kcal</Text>
                       </TouchableOpacity>
+                      {isCustom(f.id) && (
+                        <>
+                          <TouchableOpacity onPress={() => startEditingTemplate(f)} style={styles.iconBtn}>
+                            <Ionicons name="pencil" size={18} color={textSecondary} />
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => handleDeleteCustom(f)} style={styles.iconBtn}>
+                            <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
+                  ))}
+
+                  {searchQuery.length > 0 && results.length === 0 && (
+                    <View style={{paddingVertical: 30, alignItems: 'center'}}>
+                      <Text style={{color: textSecondary, fontSize: 14, marginBottom: 12}}>No matches. Add it as a custom food?</Text>
+                      <TouchableOpacity onPress={() => { setCName(searchQuery); setMode('create'); }}>
+                        <Text style={{color: '#3b82f6', fontWeight: '800'}}>+ Create "{searchQuery}"</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <LinearGradient
+                  colors={isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#eff6ff', '#dbeafe']}
+                  start={{x:0, y:0}} end={{x:1, y:1}}
+                  style={[styles.macroCard, {borderColor: isDark?borderColor:'transparent'}]}
+                >
+                  <View style={styles.macroHeaderRow}>
+                    <TouchableOpacity onPress={() => setSelectedTemplate(null)} style={{marginRight: 15}}>
+                      <Ionicons name="arrow-back" size={28} color="#3b82f6"/>
+                    </TouchableOpacity>
+                    <Text style={[styles.resultsHeader, {color: textPrimary, flexShrink: 1}]} numberOfLines={2}>{selectedTemplate.name}</Text>
+                  </View>
+
+                  {/* Meal type chips */}
+                  <Text style={[styles.miniLabel, {color: textSecondary}]}>Add to</Text>
+                  <View style={styles.mealChipRow}>
+                    {MEAL_OPTIONS.map(({ key, label, icon }) => (
+                      <TouchableOpacity
+                        key={key}
+                        onPress={() => setMealType(key)}
+                        style={[styles.mealChip, {borderColor: mealType === key ? '#3b82f6' : borderColor, backgroundColor: mealType === key ? (isDark ? 'rgba(59,130,246,0.2)' : '#dbeafe') : 'transparent'}]}
+                      >
+                        <FontAwesome5 name={icon} size={11} color={mealType === key ? '#3b82f6' : textSecondary} style={{marginRight: 6}} />
+                        <Text style={[styles.mealChipText, {color: mealType === key ? '#3b82f6' : textSecondary, fontWeight: mealType === key ? '900' : '700'}]}>{label}</Text>
+                      </TouchableOpacity>
                     ))}
-                    <View style={[styles.divider, {backgroundColor: borderColor, marginVertical: 15}]} />
                   </View>
-                )}
 
-                {searchQuery.length > 0 && results.map(f => (
-                  <TouchableOpacity key={f.id} style={[styles.resultItem, {borderColor}]} onPress={() => handleSelectTemplate(f)}>
-                    <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
-                    <Text style={[styles.resultSub, {color: textSecondary}]}>{f.baseQuantity} {f.baseUnit} • {f.baseCalories} kcal</Text>
+                  {/* Quantity row */}
+                  <View style={[styles.formulaRow, {backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#bfdbfe'}]}>
+                    <View style={{flex: 1}}>
+                      <Text style={[styles.formulaLabel, {color: isDark ? '#fff' : '#1e3a8a'}]}>QUANTITY ({logUnit.toUpperCase()})</Text>
+                      {selectedTemplate.gramsPerPiece && selectedTemplate.baseUnit !== 'grams' && (
+                        <View style={{flexDirection: 'row', gap: 5, marginTop: 8}}>
+                          <TouchableOpacity onPress={() => setLogUnit(selectedTemplate.baseUnit)} style={[styles.unitSmallBtn, logUnit === selectedTemplate.baseUnit && styles.unitSmallBtnActive]}>
+                            <Text style={[styles.unitSmallBtnText, logUnit === selectedTemplate.baseUnit && {color: '#fff'}]}>{selectedTemplate.baseUnit.toUpperCase()}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => setLogUnit('grams')} style={[styles.unitSmallBtn, logUnit === 'grams' && styles.unitSmallBtnActive]}>
+                            <Text style={[styles.unitSmallBtnText, logUnit === 'grams' && {color: '#fff'}]}>GRAMS</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                    <TextInput style={styles.formulaInput} keyboardType="numeric" value={multiplierVal} onChangeText={setMultiplierVal} selectTextOnFocus />
+                  </View>
+                  <Text style={[styles.mathNote, {color: textSecondary}]}>Macros scale automatically from a {selectedTemplate.baseQuantity} {selectedTemplate.baseUnit} reference.</Text>
+
+                  <View style={styles.macroRow}>
+                    <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
+                      <Text style={[styles.labelDark, {color: textSecondary}]}>Calories</Text>
+                      <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseCalories * factor)}</Text>
+                    </View>
+                    <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
+                      <Text style={[styles.labelDark, {color: textSecondary}]}>Protein (g)</Text>
+                      <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseProtein * factor)}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.macroRow}>
+                    <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
+                      <Text style={[styles.labelDark, {color: textSecondary}]}>Carbs (g)</Text>
+                      <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseCarbs * factor)}</Text>
+                    </View>
+                    <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
+                      <Text style={[styles.labelDark, {color: textSecondary}]}>Fats (g)</Text>
+                      <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseFats * factor)}</Text>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity onPress={handleLogFood} style={{marginTop: 10}}>
+                    <LinearGradient colors={['#0d9488', '#14b8a6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnSuccess}>
+                      <Text style={styles.btnText}>Add to log</Text>
+                    </LinearGradient>
                   </TouchableOpacity>
-                ))}
-              </View>
-            ) : (
-              <LinearGradient colors={isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#eff6ff', '#dbeafe']} start={{x:0, y:0}} end={{x:1, y:1}} style={[styles.macroCard, {borderColor: isDark?borderColor:'transparent'}]}>
-                <View style={styles.macroHeaderRow}>
-                   <TouchableOpacity onPress={() => setSelectedTemplate(null)} style={{marginRight: 15}}>
-                     <Ionicons name="arrow-back" size={28} color="#3b82f6"/>
-                   </TouchableOpacity>
-                   <Text style={[styles.resultsHeader, {color: textPrimary, flexShrink: 1}]} numberOfLines={2}>{selectedTemplate.name}</Text>
+                </LinearGradient>
+              )}
+            </View>
+          ) : (
+            <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
+              {editingTemplateId && (
+                <View style={[styles.editingBadge, {backgroundColor: isDark ? 'rgba(59,130,246,0.15)' : '#eff6ff'}]}>
+                  <Ionicons name="pencil" size={12} color="#3b82f6" style={{marginRight: 6}} />
+                  <Text style={{color: '#3b82f6', fontSize: 12, fontWeight: '800'}}>Editing existing custom food</Text>
                 </View>
+              )}
 
-                <View style={[styles.formulaRow, {backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#bfdbfe'}]}>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.formulaLabel, {color: isDark ? '#fff' : '#1e3a8a'}]}>ENTER QUANTITY ({logUnit.toUpperCase()}):</Text>
-                    {selectedTemplate.gramsPerPiece && selectedTemplate.baseUnit !== 'grams' && (
-                      <View style={{flexDirection: 'row', gap: 5, marginTop: 8}}>
-                        <TouchableOpacity 
-                          onPress={() => setLogUnit(selectedTemplate.baseUnit)}
-                          style={[styles.unitSmallBtn, logUnit === selectedTemplate.baseUnit && styles.unitSmallBtnActive]}
-                        >
-                          <Text style={[styles.unitSmallBtnText, logUnit === selectedTemplate.baseUnit && {color: '#fff'}]}>{selectedTemplate.baseUnit.toUpperCase()}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity 
-                          onPress={() => setLogUnit('grams')}
-                          style={[styles.unitSmallBtn, logUnit === 'grams' && styles.unitSmallBtnActive]}
-                        >
-                          <Text style={[styles.unitSmallBtnText, logUnit === 'grams' && {color: '#fff'}]}>GRAMS</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                  <TextInput 
-                     style={styles.formulaInput} 
-                     keyboardType="numeric" 
-                     value={multiplierVal} 
-                     onChangeText={setMultiplierVal} 
-                     selectTextOnFocus
-                  />
-                </View>
-                <Text style={[styles.mathNote, {color: textSecondary}]}>Base layout operates around a ratio of {selectedTemplate.baseQuantity} {selectedTemplate.baseUnit}. Scaling it up automatically multiplies identical ratio mappings across core macros safely.</Text>
-
-                <View style={styles.macroRow}>
-                  <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>KCAL</Text>
-                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseCalories * factor)}</Text>
-                  </View>
-                  <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>PRO (g)</Text>
-                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseProtein * factor)}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.macroRow}>
-                  <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>CARB (g)</Text>
-                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseCarbs * factor)}</Text>
-                  </View>
-                  <View style={[styles.macroCol, {backgroundColor: inputBg, borderColor}]}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>FAT (g)</Text>
-                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{Math.round(selectedTemplate.baseFats * factor)}</Text>
-                  </View>
-                </View>
-
-
-                <TouchableOpacity onPress={handleLogFood} style={{marginTop: 10}}>
-                  <LinearGradient colors={['#0d9488', '#14b8a6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnSuccess}>
-                    <Text style={styles.btnText}>COMMIT TO TIMELINE</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </LinearGradient>
-            )}
-          </View>
-        ) : (
-          <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
-             <View style={styles.inputGroup}>
-                <Text style={[styles.labelDark, {color: textSecondary}]}>Template Label</Text>
+              <View style={styles.inputGroup}>
+                <Text style={[styles.labelDark, {color: textSecondary}]}>Name</Text>
                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cName} onChangeText={setCName} placeholder="e.g. Optimum Nutrition Whey" placeholderTextColor={textSecondary}/>
-             </View>
-             
-             <View style={styles.macroRow}>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Base Quantity</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cQty} onChangeText={setCQty} keyboardType="numeric" placeholder="100"/>
-               </View>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Unit Type</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cUnit} onChangeText={setCUnit} placeholder="grams, scoop, piece"/>
-               </View>
-             </View>
+              </View>
 
-             <View style={styles.macroRow}>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Kcal</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cKcal} onChangeText={setCKcal} keyboardType="numeric" placeholder="0"/>
-               </View>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Protein (g)</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cPro} onChangeText={setCPro} keyboardType="numeric" placeholder="0"/>
-               </View>
-             </View>
+              <View style={styles.macroRow}>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Base quantity</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cQty} onChangeText={setCQty} keyboardType="numeric" placeholder="100"/>
+                </View>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Unit</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cUnit} onChangeText={setCUnit} placeholder="grams, scoop, piece"/>
+                </View>
+              </View>
 
-             <View style={styles.macroRow}>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Carbs (g)</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cCarb} onChangeText={setCCarb} keyboardType="numeric" placeholder="0"/>
-               </View>
-               <View style={styles.inputGroupCol}>
-                 <Text style={[styles.labelDark, {color: textSecondary}]}>Fats (g)</Text>
-                 <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cFat} onChangeText={setCFat} keyboardType="numeric" placeholder="0"/>
-               </View>
-             </View>
+              <View style={styles.macroRow}>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Calories</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cKcal} onChangeText={setCKcal} keyboardType="numeric" placeholder="0"/>
+                </View>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Protein (g)</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cPro} onChangeText={setCPro} keyboardType="numeric" placeholder="0"/>
+                </View>
+              </View>
 
-            <TouchableOpacity onPress={handleSaveCustom} style={{marginTop: 15}}>
-              <LinearGradient colors={['#2563eb', '#3b82f6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
-                <Text style={styles.btnText}>BIND TEMPLATE IN MEMORY</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        )}
+              <View style={styles.macroRow}>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Carbs (g)</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cCarb} onChangeText={setCCarb} keyboardType="numeric" placeholder="0"/>
+                </View>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>Fats (g)</Text>
+                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cFat} onChangeText={setCFat} keyboardType="numeric" placeholder="0"/>
+                </View>
+              </View>
 
-        <View style={{ height: 60 }}/>
-      </ScrollView>
+              <TouchableOpacity onPress={handleSaveCustom} style={{marginTop: 15}}>
+                <LinearGradient colors={['#2563eb', '#3b82f6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
+                  <Text style={styles.btnText}>{editingTemplateId ? 'Update food' : 'Save food'}</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {editingTemplateId && (
+                <TouchableOpacity onPress={() => { resetCreateForm(); setMode('search'); }} style={{marginTop: 10, alignItems: 'center'}}>
+                  <Text style={{color: textSecondary, fontWeight: '700'}}>Cancel</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          <View style={{ height: 60 }}/>
+        </ScrollView>
       </KeyboardAvoidingView>
+
+      {toast && (
+        <Animated.View pointerEvents="none" style={[styles.toast, {opacity: toastOpacity, backgroundColor: toast.tone === 'success' ? '#0d9488' : '#dc2626'}]}>
+          <Ionicons name={toast.tone === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" style={{marginRight: 8}} />
+          <Text style={styles.toastText}>{toast.message}</Text>
+        </Animated.View>
+      )}
     </LinearGradient>
   );
 }
@@ -322,20 +469,21 @@ const styles = StyleSheet.create({
   headerBlock: { marginBottom: 20, marginTop: 15 },
   header: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   subtext: { fontSize: 15, marginTop: 8, lineHeight: 22, fontWeight: '500' },
-  
+
   tabRow: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.1)', borderRadius: 12, padding: 5, marginBottom: 20 },
   tabBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 8 },
   tabBtnActive: { backgroundColor: '#3b82f6', shadowColor: '#2563eb', shadowOffset: {width:0, height:2}, shadowOpacity: 0.3, shadowRadius: 3, elevation: 2 },
   tabText: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
 
   card: { borderRadius: 24, padding: 25, shadowColor: '#000', shadowOffset: { width:0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
-  
+
   searchContainer: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, marginBottom: 15 },
   searchInput: { flex: 1, paddingVertical: 18, fontSize: 16, fontWeight: '600' },
-  
+
   resultItem: { borderBottomWidth: 1, paddingVertical: 15, paddingHorizontal: 5 },
   resultName: { fontSize: 17, fontWeight: '800', marginBottom: 4 },
   resultSub: { fontSize: 13, fontWeight: '600' },
+  iconBtn: { padding: 8, marginLeft: 4 },
 
   inputGroup: { marginBottom: 20 },
   inputGroupCol: { flex: 1, marginBottom: 20 },
@@ -344,22 +492,38 @@ const styles = StyleSheet.create({
 
   btnPrimary: { paddingVertical: 18, borderRadius: 16, alignItems: 'center', shadowColor: '#3b82f6', shadowOffset:{width:0, height:6}, shadowOpacity: 0.3, shadowRadius: 12, elevation: 5 },
   btnSuccess: { paddingVertical: 18, borderRadius: 16, alignItems: 'center', shadowColor: '#0d9488', shadowOffset:{width:0, height:6}, shadowOpacity: 0.3, shadowRadius: 12, elevation: 5 },
-  btnText: { color: '#fff', fontWeight: '900', fontSize: 15, letterSpacing: 1.5 },
-  
+  btnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+
   macroCard: { borderRadius: 24, padding: 25, shadowColor: '#000', shadowOffset: { width:0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 6, borderWidth: 1 },
-  macroHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 25 },
+  macroHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
   resultsHeader: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
-  
+  miniLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 },
+  mealChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  mealChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
+  mealChipText: { fontSize: 12 },
+
   formulaRow: { flexDirection: 'row', alignItems: 'center', padding: 15, borderRadius: 16, marginBottom: 5 },
   formulaLabel: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
   formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', color: '#1e293b', width: 100, textAlign: 'center' },
   mathNote: { fontSize: 12, fontStyle: 'italic', marginBottom: 25, paddingHorizontal: 5, marginTop: 2, lineHeight: 18 },
   recentHeader: { fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 10, marginTop: 5 },
-  divider: { height: 1, width: '100%' },
   unitSmallBtn: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.1)' },
   unitSmallBtnActive: { backgroundColor: '#3b82f6', borderColor: '#2563eb' },
   unitSmallBtnText: { fontSize: 9, fontWeight: '900', color: '#64748b' },
   macroRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 15, marginBottom: 15 },
   macroCol: { flex: 1, padding: 15, borderRadius: 16, borderWidth: 1, alignItems: 'center' },
-  lockedValue: { fontSize: 24, fontWeight: '900' }
+  lockedValue: { fontSize: 24, fontWeight: '900' },
+
+  editingBadge: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start', marginBottom: 15 },
+
+  toast: {
+    position: 'absolute',
+    bottom: 100,
+    left: 30, right: 30,
+    paddingVertical: 14, paddingHorizontal: 18,
+    borderRadius: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
+  },
+  toastText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 });

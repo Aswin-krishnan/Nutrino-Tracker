@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, ActivityIndicator, Animated, Easing, StyleSheet } from 'react-native';
+import { View, Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { getAuthState } from '../src/utils/storage';
 import { ThemeProvider } from '../src/context/ThemeContext';
@@ -8,20 +8,21 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth as firebaseAuth } from '../src/config/firebase';
 
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Global Notification Configuration
+// Global notification configuration. The cast keeps backwards-compat with
+// older expo-notifications types (which used `shouldShowAlert`) while
+// satisfying newer ones that require `shouldShowBanner` / `shouldShowList`.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
-  }),
+  } as any),
 });
 
 export default function RootLayout() {

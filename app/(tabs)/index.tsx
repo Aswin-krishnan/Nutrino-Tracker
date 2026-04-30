@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useContext } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState } from '../../src/utils/storage';
-import { getLocalDateString } from '../../src/utils/date';
-import { UserProfile, DailyLog, FoodItem } from '../../src/types';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus } from '../../src/utils/storage';
+import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
+import { UserProfile, DailyLog, FoodItem, MealType } from '../../src/types';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -23,6 +23,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [water, setWater] = useState(0);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({ ok: true });
+  const [weekKcal, setWeekKcal] = useState<number[]>([]); // length 7, oldest -> newest
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -66,21 +68,25 @@ export default function DashboardScreen() {
 
   const loadData = async () => {
     try {
-      const [prof, email] = await Promise.all([getProfile(), getAuthState()]);
+      const [prof, email, sync] = await Promise.all([getProfile(), getAuthState(), getSyncStatus()]);
       setProfile(prof);
       setAuthEmail(email);
+      setSyncStatus(sync);
 
       const dateStr = getLocalDateString(currentDate);
       const daily = await getDailyLog(dateStr);
       setLog(daily);
-      if (daily && daily.waterIntake !== undefined) {
-        setWater(daily.waterIntake);
-      } else {
-        setWater(0);
+      setWater(daily?.waterIntake ?? 0);
+
+      // 7-day kcal trail (only when viewing today, to keep loads cheap).
+      if (dateStr === getLocalDateString(new Date())) {
+        const dates = getRecentDateStrings(7);
+        const logs = await Promise.all(dates.map(d => getDailyLog(d)));
+        setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
       }
     } catch (e: any) {
-      console.error('CRITICAL: loadData failed', e);
-      Alert.alert('Sync Error', 'We couldn\'t refresh your daily log. Please pull down to try again.');
+      console.error('loadData failed', e);
+      Alert.alert("Couldn't refresh", "Pull down to try again.");
     }
   };
 
@@ -99,10 +105,10 @@ export default function DashboardScreen() {
   const forceSync = async () => {
     try {
       setRefreshing(true);
-      await loadData(); // The loadData function already fallbacks to cloud
-      Alert.alert('Cloud Sync', 'Your latest data has been pulled from the server.');
+      await loadData();
+      Alert.alert('Synced', 'Latest data pulled from the cloud.');
     } catch (e) {
-      Alert.alert('Sync failed', 'Check your internet connection.');
+      Alert.alert("Sync failed", "Check your internet connection.");
     } finally {
       setRefreshing(false);
     }
@@ -119,9 +125,9 @@ export default function DashboardScreen() {
     try {
       const dateStr = getLocalDateString(currentDate);
       await addWaterToLog(dateStr, 1);
-      loadData(); // Auto-refresh
+      loadData();
     } catch (e: any) {
-      Alert.alert('Hydration Log', 'There was an issue saving your water intake. Please try again.');
+      Alert.alert('Water', "Couldn't save — try again.");
     }
   };
 
@@ -130,9 +136,9 @@ export default function DashboardScreen() {
       if (water <= 0) return;
       const dateStr = getLocalDateString(currentDate);
       await addWaterToLog(dateStr, -1);
-      loadData(); // Auto-refresh
+      loadData();
     } catch (e: any) {
-      Alert.alert('Hydration Log', 'Unable to remove water entry. Please try again.');
+      Alert.alert('Water', "Couldn't update — try again.");
     }
   };
 
@@ -142,19 +148,18 @@ export default function DashboardScreen() {
     await updateFoodInLog(dateStr, editingFood);
     setEditingFood(null);
     loadData();
-    Alert.alert('Saved', 'Your meal has been updated.');
   };
 
   const deleteFood = async () => {
     if (!editingFood) return;
-    Alert.alert("Delete Meal", "Are you sure you want to remove this from your log?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => {
+    Alert.alert('Delete this entry?', `Remove "${editingFood.name}" from your log?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
           const dateStr = getLocalDateString(currentDate);
           await removeFoodFromLog(dateStr, editingFood.id);
           setEditingFood(null);
           loadData();
-        } 
+        }
       }
     ]);
   };
@@ -167,9 +172,9 @@ export default function DashboardScreen() {
 
   const handleBulkDelete = async () => {
     if (selectedFoodIds.length === 0) return;
-    Alert.alert("Bulk Delete", `Are you sure you want to remove ${selectedFoodIds.length} items?`, [
-       { text: "Cancel", style: "cancel" },
-       { text: "Delete All", style: "destructive", onPress: async () => {
+    Alert.alert('Delete entries?', `Remove ${selectedFoodIds.length} items from your log?`, [
+       { text: 'Cancel', style: 'cancel' },
+       { text: 'Delete', style: 'destructive', onPress: async () => {
            const dateStr = getLocalDateString(currentDate);
            await removeMultipleFoodsFromLog(dateStr, selectedFoodIds);
            setSelectedFoodIds([]);
@@ -179,12 +184,36 @@ export default function DashboardScreen() {
     ]);
   };
 
+  // Group log entries by meal for the timeline; falls back to "Logged" for
+  // older items missing mealType.
+  const mealOrder: (MealType | 'other')[] = ['breakfast', 'lunch', 'dinner', 'snack', 'other'];
+  const mealLabels: Record<MealType | 'other', string> = {
+    breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', other: 'Logged',
+  };
+  const mealIcons: Record<MealType | 'other', string> = {
+    breakfast: 'sun', lunch: 'utensils', dinner: 'moon', snack: 'cookie-bite', other: 'clipboard-list',
+  };
+  const groupedFoods: Record<MealType | 'other', FoodItem[]> = {
+    breakfast: [], lunch: [], dinner: [], snack: [], other: [],
+  };
+  if (log) {
+    log.foods.forEach(f => {
+      const k: MealType | 'other' = (f.mealType as MealType) || 'other';
+      groupedFoods[k].push(f);
+    });
+  }
+  const visibleMeals = mealOrder.filter(k => groupedFoods[k].length > 0);
+
+  // 7-day average kcal
+  const weekAvg = weekKcal.length > 0 ? Math.round(weekKcal.reduce((a, b) => a + b, 0) / weekKcal.length) : 0;
+  const weekMax = Math.max(1, ...weekKcal);
+
   if (!profile) {
     return (
       <View style={[styles.center, {backgroundColor: isDark ? '#050811' : '#f8fafc'}]}>
         <FontAwesome5 name="clipboard-list" size={60} color="#94a3b8" style={{marginBottom: 20}} />
-        <Text style={[styles.emptyText, {color: textPrimary}]}>Welcome to Nutrino Tracker!</Text>
-        <Text style={[styles.subText, {color: textSecondary}]}>Configure your physical profile and goals on the Profile tab to see your dashboard.</Text>
+        <Text style={[styles.emptyText, {color: textPrimary}]}>Welcome to Nutrino!</Text>
+        <Text style={[styles.subText, {color: textSecondary}]}>Head to the Profile tab and fill in your stats so we can set your daily targets.</Text>
       </View>
     );
   }
@@ -252,7 +281,6 @@ export default function DashboardScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" />}
       >
         <View style={[styles.dateSelectorRow, {backgroundColor: cardBg, borderColor: borderColor}]}>
-          <Text style={[styles.greeting, {color: textSecondary}]}>DATE</Text>
           <TouchableOpacity onPress={() => setShowPicker(true)} style={styles.dateCenter}>
             <FontAwesome5 name="calendar-alt" size={16} color="#3b82f6" style={{marginRight: 10}}/>
             <Text style={[styles.dateTitle, {color: textPrimary}]}>
@@ -283,6 +311,15 @@ export default function DashboardScreen() {
           <Text style={[styles.headerTitle, {color: textPrimary}]}>{displayName}!</Text>
         </View>
 
+        {!syncStatus.ok && (
+          <TouchableOpacity onPress={forceSync} style={styles.syncBanner}>
+            <Ionicons name="cloud-offline-outline" size={16} color="#fff" style={{marginRight: 8}} />
+            <Text style={styles.syncBannerText} numberOfLines={2}>
+              Cloud sync failed{syncStatus.lastErrorAt ? ` at ${new Date(syncStatus.lastErrorAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}` : ''}. Tap to retry.
+            </Text>
+          </TouchableOpacity>
+        )}
+
         <LinearGradient
           colors={['#1e3a8a', '#2563eb', '#3b82f6']}
           start={{x: 0, y: 0}}
@@ -291,23 +328,47 @@ export default function DashboardScreen() {
         >
           <View style={styles.heroRow}>
             <View>
-              <Text style={styles.heroTitle}>KCAL CONSUMED</Text>
+              <Text style={styles.heroTitle}>CALORIES TODAY</Text>
               <Text style={styles.heroValue}>{consumedCal}</Text>
-              <Text style={styles.heroTarget}>/ {profile.targetCalories} TARGET</Text>
+              <Text style={styles.heroTarget}>of {profile.targetCalories} kcal target</Text>
             </View>
             <View style={styles.heroIconWrap}>
               <FontAwesome5 name="fire" size={28} color="#fff" />
             </View>
           </View>
-          
+
           <View style={styles.progressTrackBig}>
             <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
           </View>
-          
+
           <Text style={styles.heroRemaining}>
             {kcalRemainingText}
           </Text>
         </LinearGradient>
+
+        {/* 7-day mini summary — only shown when viewing today */}
+        {weekKcal.length === 7 && currentDate.toDateString() === new Date().toDateString() && (
+          <View style={[styles.weekCard, {backgroundColor: cardBg, borderColor}]}>
+            <View style={styles.weekHeaderRow}>
+              <Text style={[styles.weekTitle, {color: textPrimary}]}>Last 7 days</Text>
+              <Text style={[styles.weekAvg, {color: textSecondary}]}>{weekAvg} kcal/day avg</Text>
+            </View>
+            <View style={styles.weekBarsRow}>
+              {weekKcal.map((kcal, i) => {
+                const h = Math.max(4, Math.round((kcal / weekMax) * 56));
+                const isToday = i === weekKcal.length - 1;
+                return (
+                  <View key={i} style={styles.weekBarCol}>
+                    <View style={[styles.weekBar, { height: h, backgroundColor: isToday ? '#3b82f6' : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                    <Text style={[styles.weekDay, {color: textSecondary}]}>
+                      {(() => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, {weekday: 'short'}).slice(0, 1); })()}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         <LinearGradient 
            colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
@@ -350,9 +411,9 @@ export default function DashboardScreen() {
         </View>
 
          <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Meal Timeline</Text>
+          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Today's meals</Text>
           {log && log.foods.length > 0 && (
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={() => {
                 if (isSelectionMode) {
                   setIsSelectionMode(false);
@@ -374,60 +435,70 @@ export default function DashboardScreen() {
           {isSelectionMode && selectedFoodIds.length > 0 && (
             <TouchableOpacity onPress={handleBulkDelete} style={styles.bulkDeleteBar}>
                <FontAwesome5 name="trash-alt" size={12} color="#fff" style={{marginRight: 8}}/>
-               <Text style={styles.bulkDeleteText}>Delete Selected ({selectedFoodIds.length})</Text>
+               <Text style={styles.bulkDeleteText}>Delete selected ({selectedFoodIds.length})</Text>
             </TouchableOpacity>
           )}
 
           {(!log || log.foods.length === 0) ? (
             <View style={styles.emptyLogContainer}>
               <FontAwesome5 name="utensils" size={24} color={textSecondary} style={{marginBottom: 10}}/>
-              <Text style={[styles.emptyLog, {color: textSecondary}]}>No meals logged securely yet.</Text>
+              <Text style={[styles.emptyLog, {color: textSecondary}]}>Nothing logged yet today.</Text>
+              <Text style={[styles.emptyLog, {color: textSecondary, fontSize: 13, fontWeight: '500', marginTop: 6}]}>Head to "Add food" to log your first meal.</Text>
             </View>
           ) : (
-            log.foods.map((food: FoodItem, idx: number) => {
-              const isSelected = selectedFoodIds.includes(food.id);
+            visibleMeals.map((mealKey, mealIdx) => {
+              const items = groupedFoods[mealKey];
+              const sumKcal = items.reduce((a, f) => a + (f.calories || 0), 0);
               return (
-                <TouchableOpacity 
-                  key={idx} 
-                  onLongPress={() => {
-                    if (!isSelectionMode) {
-                      setIsSelectionMode(true);
-                      setSelectedFoodIds([food.id]);
-                    }
-                  }}
-                  onPress={() => { 
-                    if (isSelectionMode) {
-                      toggleSelection(food.id);
-                    } else {
-                      setEditingFood(food); 
-                      setTempQuantity(food.quantity.toString()); 
-                    }
-                  }} 
-                  style={[
-                    styles.foodItem, 
-                    {borderBottomColor: borderColor}, 
-                    idx === log.foods.length - 1 && styles.foodItemLast,
-                    isSelected && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff' }
-                  ]}
-                >
-                  {isSelectionMode && (
-                    <View style={styles.checkboxContainer}>
-                       <Ionicons 
-                        name={isSelected ? "checkbox" : "square-outline"} 
-                        size={22} 
-                        color={isSelected ? "#3b82f6" : textSecondary} 
-                       />
-                    </View>
-                  )}
-                  <View style={styles.foodInfo}>
-                    <Text style={[styles.foodName, {color: textPrimary}]}>{food.name}</Text>
-                    <Text style={[styles.foodDetail, {color: textSecondary}]}>{food.quantity}{food.quantityUnit}  •  {food.protein}g P  •  {food.carbs}g C  •  {food.fats}g F</Text>
+                <View key={mealKey} style={{marginBottom: mealIdx === visibleMeals.length - 1 ? 0 : 18}}>
+                  <View style={styles.mealHeaderRow}>
+                    <FontAwesome5 name={mealIcons[mealKey]} size={11} color={textSecondary} style={{marginRight: 7}} />
+                    <Text style={[styles.mealHeaderText, {color: textSecondary}]}>{mealLabels[mealKey].toUpperCase()}</Text>
+                    <Text style={[styles.mealHeaderKcal, {color: textSecondary}]}>{sumKcal} kcal</Text>
                   </View>
-                  <View style={[styles.foodKcalWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#f8fafc'}]}>
-                    <Text style={styles.foodKcal}>{food.calories}</Text>
-                    <Text style={styles.foodKcalTag}>kcal</Text>
-                  </View>
-                </TouchableOpacity>
+                  {items.map((food, idx) => {
+                    const isSelected = selectedFoodIds.includes(food.id);
+                    return (
+                      <TouchableOpacity
+                        key={food.id}
+                        onLongPress={() => {
+                          if (!isSelectionMode) {
+                            setIsSelectionMode(true);
+                            setSelectedFoodIds([food.id]);
+                          }
+                        }}
+                        onPress={() => {
+                          if (isSelectionMode) {
+                            toggleSelection(food.id);
+                          } else {
+                            setEditingFood(food);
+                            setTempQuantity(food.quantity.toString());
+                          }
+                        }}
+                        style={[
+                          styles.foodItem,
+                          {borderBottomColor: borderColor},
+                          idx === items.length - 1 && styles.foodItemLast,
+                          isSelected && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff' }
+                        ]}
+                      >
+                        {isSelectionMode && (
+                          <View style={styles.checkboxContainer}>
+                            <Ionicons name={isSelected ? 'checkbox' : 'square-outline'} size={22} color={isSelected ? '#3b82f6' : textSecondary} />
+                          </View>
+                        )}
+                        <View style={styles.foodInfo}>
+                          <Text style={[styles.foodName, {color: textPrimary}]}>{food.name}</Text>
+                          <Text style={[styles.foodDetail, {color: textSecondary}]}>{food.quantity}{food.quantityUnit}  •  {food.protein}g protein  •  {food.carbs}g carbs  •  {food.fats}g fat</Text>
+                        </View>
+                        <View style={[styles.foodKcalWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#f8fafc'}]}>
+                          <Text style={styles.foodKcal}>{food.calories}</Text>
+                          <Text style={styles.foodKcalTag}>kcal</Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               );
             })
           )}
@@ -444,40 +515,38 @@ export default function DashboardScreen() {
           <Modal transparent animationType="fade">
             <View style={styles.modalBackdrop}>
               <View style={[styles.modalBox, {backgroundColor: isDark ? '#0f172a' : '#fff', borderWidth: 1, borderColor: borderColor}]}>
-                <Text style={[styles.modalTitle, {color: textPrimary}]}>Scale Logged Meal</Text>
-                
-                <Text style={[styles.labelDark, {color: textSecondary}]}>Food Name</Text>
-                <TextInput style={[styles.inputLight, {backgroundColor: isDark ? '#1e293b' : '#f8fafc', color: textPrimary, borderColor}]} value={editingFood.name} onChangeText={(val) => setEditingFood({...editingFood, name: val})} />
-                
+                <Text style={[styles.modalTitle, {color: textPrimary}]}>Adjust quantity</Text>
+                <Text style={[styles.modalSubtitle, {color: textSecondary}]} numberOfLines={2}>{editingFood.name}</Text>
+
                 <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: isDark?'rgba(59, 130, 246, 0.2)':'#eff6ff', padding: 15, borderRadius: 16, marginBottom: 15}}>
-                   <Text style={{flex: 1, fontSize: 14, fontWeight: '800', color: isDark? '#93c5fd' : '#1e3a8a'}}>BASE QUANTITY ({editingFood.quantityUnit}):</Text>
+                   <Text style={{flex: 1, fontSize: 14, fontWeight: '800', color: isDark? '#93c5fd' : '#1e3a8a'}}>Quantity ({editingFood.quantityUnit})</Text>
                    <TextInput style={{backgroundColor: '#fff', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 10, fontSize: 18, fontWeight: '900', color: '#1e293b', width: 80, textAlign: 'center'}} keyboardType="numeric" value={tempQuantity} onChangeText={setTempQuantity} />
                 </View>
-                
+
                 <View style={styles.macroRow}>
                   <View style={styles.macroCol}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>KCAL</Text>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>Calories</Text>
                     <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedKcal}</Text>
                   </View>
                   <View style={styles.macroCol}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>PRO (g)</Text>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>Protein (g)</Text>
                     <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedPro}</Text>
                   </View>
                 </View>
                 <View style={styles.macroRow}>
                   <View style={styles.macroCol}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>CARB (g)</Text>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>Carbs (g)</Text>
                     <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedCarb}</Text>
                   </View>
                   <View style={styles.macroCol}>
-                    <Text style={[styles.labelDark, {color: textSecondary}]}>FAT (g)</Text>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>Fats (g)</Text>
                     <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedFat}</Text>
                   </View>
                 </View>
 
                 <View style={styles.modalActionRow}>
                   <TouchableOpacity onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
-                    <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete Log</Text>
+                    <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => {
                      setEditingFood({
@@ -490,10 +559,10 @@ export default function DashboardScreen() {
                      });
                      setTimeout(saveFoodEdits, 100);
                   }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
-                    <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save Scale</Text>
+                    <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save</Text>
                   </TouchableOpacity>
                 </View>
-                
+
                 <TouchableOpacity onPress={() => setEditingFood(null)} style={styles.modalCloseBtn}>
                    <Text style={styles.modalCloseText}>Cancel</Text>
                 </TouchableOpacity>
@@ -513,7 +582,7 @@ const styles = StyleSheet.create({
   subText: { fontSize: 16, textAlign: 'center', lineHeight: 24 },
   
   dateSelectorRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 24, paddingVertical: 14, paddingHorizontal: 20, marginBottom: 20, shadowColor: '#000', shadowOffset: { width:0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 4, borderWidth: 1 },
-  dateCenter: { flexDirection: 'row', alignItems: 'center', flex: 1, marginLeft: 15 },
+  dateCenter: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   dateTitle: { fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
   todayResetBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   todayResetText: { color: '#fff', fontSize: 10, fontWeight: '900' },
@@ -573,7 +642,24 @@ const styles = StyleSheet.create({
   // Modal styles
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalBox: { borderRadius: 24, padding: 25, width: '100%', shadowColor: '#000', shadowOffset: {height: 10, width: 0}, shadowOpacity: 0.3, shadowRadius: 20, elevation: 10 },
-  modalTitle: { fontSize: 24, fontWeight: '900', marginBottom: 20, letterSpacing: -0.5 },
+  modalTitle: { fontSize: 24, fontWeight: '900', marginBottom: 4, letterSpacing: -0.5 },
+  modalSubtitle: { fontSize: 14, fontWeight: '600', marginBottom: 18 },
+
+  syncBanner: { backgroundColor: '#dc2626', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 12, marginBottom: 16 },
+  syncBannerText: { color: '#fff', fontSize: 13, fontWeight: '700', flex: 1 },
+
+  weekCard: { borderRadius: 24, padding: 18, marginBottom: 25, borderWidth: 1 },
+  weekHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  weekTitle: { fontSize: 16, fontWeight: '800' },
+  weekAvg: { fontSize: 12, fontWeight: '700' },
+  weekBarsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 80 },
+  weekBarCol: { alignItems: 'center', flex: 1 },
+  weekBar: { width: 16, borderRadius: 4 },
+  weekDay: { fontSize: 10, fontWeight: '700', marginTop: 6 },
+
+  mealHeaderRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 6 },
+  mealHeaderText: { fontSize: 11, fontWeight: '900', letterSpacing: 1, flex: 1 },
+  mealHeaderKcal: { fontSize: 11, fontWeight: '700' },
   labelDark: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', marginBottom: 6, letterSpacing: 1 },
   inputLight: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, fontSize: 16, fontWeight: '700', marginBottom: 15 },
   macroRow: { flexDirection: 'row', gap: 15 },
