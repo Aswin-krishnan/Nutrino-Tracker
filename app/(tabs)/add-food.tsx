@@ -10,7 +10,7 @@ import {
   pushRecentTemplateId,
 } from '../../src/utils/storage';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
-import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
+import { LOCAL_FOOD_DB, searchFoods } from '../../src/utils/foodDatabase';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext } from '../../src/context/ThemeContext';
@@ -204,8 +204,12 @@ export default function AddFoodScreen() {
     ]);
   };
 
-  // Search results — case-insensitive substring match
-  const results = allFoods.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()));
+  // Search results — fuzzy scored, ranked best-first. Tolerates typos like
+  // "muslblz" → "MuscleBlaze" via subsequence matching.
+  const results = useMemo(
+    () => searchQuery.trim() ? searchFoods(allFoods, searchQuery) : allFoods,
+    [allFoods, searchQuery]
+  );
 
   const isCustom = (id: string) => id.startsWith('custom_');
 

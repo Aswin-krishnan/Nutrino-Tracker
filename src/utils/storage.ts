@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { UserProfile, DailyLog, FoodItem, CustomFoodTemplate } from '../types';
+import { UserProfile, DailyLog, FoodItem, CustomFoodTemplate, WeightEntry } from '../types';
 import { db, auth } from '../config/firebase';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
+import { getLocalDateString, getRecentDateStrings } from './date';
 
 const PROFILE_KEY = '@nutrino_profile';
 const LOGS_KEY = '@nutrino_logs_'; // appended with date string YYYY-MM-DD
@@ -11,6 +12,7 @@ const SETTINGS_KEY = '@nutrino_settings';
 const SYNC_STATUS_KEY = '@nutrino_sync_status';
 const RECENTS_KEY = '@nutrino_recents';   // last N template ids logged
 const RECENTS_MAX = 10;
+const WEIGHTS_KEY = '@nutrino_weights';   // sorted-by-date weight history
 
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
@@ -349,4 +351,71 @@ export const deleteCustomFoodTemplate = async (templateId: string): Promise<void
   } catch (e) {
     console.error('Failed to delete custom food template', e);
   }
+};
+
+// ────────────────────────── Weight history ──────────────────────────
+// Stored as a sorted-by-date array. One entry per day; logging again
+// overwrites the same date's value. Mirrored to Firestore at
+// /users/{uid}/weights/{YYYY-MM-DD} so it follows the same per-user rules.
+
+export const getWeightHistory = async (): Promise<WeightEntry[]> => {
+  try {
+    const v = await AsyncStorage.getItem(WEIGHTS_KEY);
+    if (v) return JSON.parse(v) as WeightEntry[];
+
+    if (auth.currentUser) {
+      const snap = await getDocs(collection(db, 'users', auth.currentUser.uid, 'weights'));
+      if (!snap.empty) {
+        const entries = snap.docs
+          .map(d => d.data() as WeightEntry)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        await AsyncStorage.setItem(WEIGHTS_KEY, JSON.stringify(entries));
+        return entries;
+      }
+    }
+    return [];
+  } catch (e) {
+    console.error('Failed to fetch weight history', e);
+    return [];
+  }
+};
+
+export const saveWeightEntry = async (weight: number, date: string = getLocalDateString()): Promise<void> => {
+  try {
+    const entry: WeightEntry = { date, weight, loggedAt: new Date().toISOString() };
+    const current = await getWeightHistory();
+    const idx = current.findIndex(e => e.date === date);
+    if (idx >= 0) current[idx] = entry; else current.push(entry);
+    current.sort((a, b) => a.date.localeCompare(b.date));
+    await AsyncStorage.setItem(WEIGHTS_KEY, JSON.stringify(current));
+
+    if (auth.currentUser) {
+      setDoc(doc(db, 'users', auth.currentUser.uid, 'weights', date), entry, { merge: true })
+        .then(recordSyncSuccess)
+        .catch(err => { console.error('Cloud Weight Sync failed', err); recordSyncFailure(err); });
+    }
+  } catch (e) {
+    console.error('Failed to save weight entry', e);
+  }
+};
+
+// ────────────────────────── Streaks ──────────────────────────
+// A "streak day" = the user logged something AND landed within ±15% of
+// their kcal target. We compute by walking backward from today, stopping
+// at the first day that breaks the rule. Cheap to compute on dashboard.
+
+export const computeKcalStreak = async (targetCalories: number): Promise<number> => {
+  if (!targetCalories || targetCalories <= 0) return 0;
+  const lo = targetCalories * 0.85;
+  const hi = targetCalories * 1.15;
+  // Walk back up to 365 days; stops at first miss.
+  const dates = getRecentDateStrings(365).reverse(); // newest -> oldest
+  let streak = 0;
+  for (const d of dates) {
+    const log = await getDailyLog(d);
+    const kcal = log?.totalCalories ?? 0;
+    if (kcal >= lo && kcal <= hi) streak++;
+    else break;
+  }
+  return streak;
 };

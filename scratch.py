@@ -1,0 +1,289 @@
+import json
+
+def format_food(item):
+    id_val = item['id']
+    name = item['name']
+    bq = item['baseQuantity']
+    bu = item['baseUnit']
+    gpp = item.get('gramsPerPiece')
+    cal = item['baseCalories']
+    p = item['baseProtein']
+    c = item['baseCarbs']
+    f = item['baseFats']
+    
+    gpp_str = f" gramsPerPiece: {gpp}," if gpp else ""
+    return f"  {{ id: '{id_val}', name: '{name}', baseQuantity: {bq}, baseUnit: '{bu}',{gpp_str} baseCalories: {cal}, baseProtein: {p}, baseCarbs: {c}, baseFats: {f} }},"
+
+foods = [
+    # PROTEINS
+    {"id": "p_mb_whey_gold", "name": "MuscleBlaze Whey Gold", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 120, "baseProtein": 25, "baseCarbs": 1.5, "baseFats": 1.5},
+    {"id": "p_mb_biozyme", "name": "MuscleBlaze Biozyme Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 134, "baseProtein": 25, "baseCarbs": 4, "baseFats": 2},
+    {"id": "p_mb_biozyme_iso", "name": "MuscleBlaze Biozyme Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 34, "baseCalories": 110, "baseProtein": 29, "baseCarbs": 1, "baseFats": 0.5},
+    {"id": "p_mb_raw_whey", "name": "MuscleBlaze Raw Whey Concentrate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 118, "baseProtein": 24, "baseCarbs": 2.5, "baseFats": 2.5},
+    {"id": "p_mb_whey_energy", "name": "MuscleBlaze Whey Energy", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 118, "baseProtein": 22, "baseCarbs": 3, "baseFats": 2},
+    
+    {"id": "p_on_gold_standard", "name": "Optimum Nutrition Gold Standard Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 31, "baseCalories": 120, "baseProtein": 24, "baseCarbs": 3, "baseFats": 1.5},
+    {"id": "p_on_isolate", "name": "Optimum Nutrition Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 110, "baseProtein": 25, "baseCarbs": 1, "baseFats": 0.5},
+    {"id": "p_on_serious_mass", "name": "Optimum Nutrition Serious Mass", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 167, "baseCalories": 625, "baseProtein": 25, "baseCarbs": 126, "baseFats": 2.2},
+    {"id": "p_on_casein", "name": "Optimum Nutrition Casein Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 120, "baseProtein": 24, "baseCarbs": 3, "baseFats": 1},
+    
+    {"id": "p_dy_iso100_hydro", "name": "Dymatize ISO100 Hydrolyzed Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 110, "baseProtein": 25, "baseCarbs": 2, "baseFats": 0},
+    {"id": "p_dy_iso100_fruity", "name": "Dymatize ISO100 Fruity Pebbles Edition", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 32, "baseCalories": 110, "baseProtein": 25, "baseCarbs": 2, "baseFats": 0},
+    {"id": "p_dy_iso100_choc", "name": "Dymatize ISO100 Gourmet Chocolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 32, "baseCalories": 120, "baseProtein": 25, "baseCarbs": 2, "baseFats": 0.5},
+    {"id": "p_dy_iso100_cookies", "name": "Dymatize ISO100 Cookies and Cream", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 32, "baseCalories": 110, "baseProtein": 25, "baseCarbs": 2, "baseFats": 0.5},
+    {"id": "p_dy_elite", "name": "Dymatize Elite Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 36, "baseCalories": 140, "baseProtein": 25, "baseCarbs": 3, "baseFats": 2},
+    {"id": "p_dy_elite_100", "name": "Dymatize Elite 100% Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 36, "baseCalories": 140, "baseProtein": 25, "baseCarbs": 3, "baseFats": 2},
+    {"id": "p_dy_elite_casein", "name": "Dymatize Elite Casein Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 35, "baseCalories": 130, "baseProtein": 25, "baseCarbs": 4, "baseFats": 1.5},
+    {"id": "p_dy_super_mass", "name": "Dymatize Super Mass Gainer", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 166, "baseCalories": 640, "baseProtein": 26, "baseCarbs": 123, "baseFats": 5},
+    {"id": "p_dy_plant", "name": "Dymatize Complete Plant Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 42, "baseCalories": 160, "baseProtein": 25, "baseCarbs": 5, "baseFats": 2.5},
+
+    {"id": "p_mp_impact", "name": "MyProtein Impact Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 25, "baseCalories": 103, "baseProtein": 21, "baseCarbs": 1.5, "baseFats": 1.8},
+    {"id": "p_mp_isolate", "name": "MyProtein Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 25, "baseCalories": 93, "baseProtein": 23, "baseCarbs": 0.6, "baseFats": 0.1},
+    {"id": "p_mp_clear_iso", "name": "MyProtein Clear Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 25, "baseCalories": 83, "baseProtein": 20, "baseCarbs": 0.5, "baseFats": 0.1},
+    {"id": "p_mp_casein", "name": "MyProtein Casein Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 105, "baseProtein": 23, "baseCarbs": 1.5, "baseFats": 0.5},
+
+    {"id": "p_mt_nitrotech_gold", "name": "MuscleTech NitroTech Whey Gold", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 120, "baseProtein": 24, "baseCarbs": 2, "baseFats": 2},
+    {"id": "p_mt_nitrotech_iso", "name": "MuscleTech NitroTech Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 34, "baseCalories": 120, "baseProtein": 25, "baseCarbs": 2, "baseFats": 0.5},
+    {"id": "p_mt_mass_tech", "name": "MuscleTech Mass Tech", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 230, "baseCalories": 840, "baseProtein": 63, "baseCarbs": 132, "baseFats": 9},
+
+    {"id": "p_iso_iso", "name": "Isopure Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 31, "baseCalories": 100, "baseProtein": 25, "baseCarbs": 0, "baseFats": 0.5},
+    {"id": "p_iso_low_carb", "name": "Isopure Low Carb Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 31, "baseCalories": 110, "baseProtein": 25, "baseCarbs": 1.5, "baseFats": 0.5},
+    {"id": "p_iso_zero_carb", "name": "Isopure Zero Carb Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 31, "baseCalories": 100, "baseProtein": 25, "baseCarbs": 0, "baseFats": 0.5},
+
+    {"id": "p_avvatar_whey", "name": "Avvatar Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 35, "baseCalories": 120, "baseProtein": 24, "baseCarbs": 3, "baseFats": 1.5},
+    {"id": "p_avvatar_isorich", "name": "Avvatar Isorich Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 35, "baseCalories": 115, "baseProtein": 28, "baseCarbs": 1, "baseFats": 0.5},
+
+    {"id": "p_nakpro_whey", "name": "Nakpro Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 120, "baseProtein": 24, "baseCarbs": 2.5, "baseFats": 2},
+    {"id": "p_nakpro_isolate", "name": "Nakpro Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 110, "baseProtein": 28, "baseCarbs": 1, "baseFats": 0.5},
+
+    {"id": "p_asitis_whey", "name": "AS-IT-IS Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 119, "baseProtein": 24, "baseCarbs": 2, "baseFats": 1.5},
+    {"id": "p_asitis_iso", "name": "AS-IT-IS Whey Isolate", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 110, "baseProtein": 27, "baseCarbs": 1, "baseFats": 0},
+
+    {"id": "p_gnc_pro", "name": "GNC Pro Performance Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 35, "baseCalories": 130, "baseProtein": 24, "baseCarbs": 5, "baseFats": 2},
+    {"id": "p_gnc_amp", "name": "GNC AMP Wheybolic", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 50, "baseCalories": 200, "baseProtein": 40, "baseCarbs": 7, "baseFats": 1},
+
+    {"id": "p_whole_truth", "name": "The Whole Truth Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 115, "baseProtein": 24, "baseCarbs": 2, "baseFats": 1},
+
+    {"id": "p_oziva_plant", "name": "Oziva Plant Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 120, "baseProtein": 21, "baseCarbs": 6, "baseFats": 1},
+    {"id": "p_oziva_herbs", "name": "Oziva Protein and Herbs", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 32, "baseCalories": 120, "baseProtein": 22, "baseCarbs": 6, "baseFats": 1},
+
+    {"id": "p_nutrabay_pure", "name": "Nutrabay Pure Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 118, "baseProtein": 24, "baseCarbs": 2, "baseFats": 1.5},
+    {"id": "p_nutrabay_gold", "name": "Nutrabay Gold Whey", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 120, "baseProtein": 25, "baseCarbs": 2.5, "baseFats": 1.5},
+
+    {"id": "p_trunativ", "name": "Trunativ Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 32, "baseCalories": 124, "baseProtein": 24, "baseCarbs": 2.5, "baseFats": 1.5},
+    {"id": "p_atom", "name": "Atom Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 33, "baseCalories": 125, "baseProtein": 27, "baseCarbs": 3, "baseFats": 1},
+    {"id": "p_tata_1mg", "name": "Tata 1mg Whey Protein", "baseQuantity": 1, "baseUnit": "scoop", "gramsPerPiece": 30, "baseCalories": 115, "baseProtein": 24, "baseCarbs": 2, "baseFats": 1.5},
+
+    {"id": "p_protinex", "name": "Protinex Protein Powder", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 360, "baseProtein": 34, "baseCarbs": 54, "baseFats": 1},
+    {"id": "p_horlicks_plus", "name": "Horlicks Protein Plus", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 350, "baseProtein": 34, "baseCarbs": 50, "baseFats": 2},
+    {"id": "p_ensure", "name": "Ensure Protein Powder", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 400, "baseProtein": 15, "baseCarbs": 60, "baseFats": 10},
+
+    # PEANUT BUTTERS (per 100g)
+    {"id": "pb_alpino_smooth", "name": "Alpino Natural Peanut Butter Smooth", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_alpino_crunch", "name": "Alpino Natural Peanut Butter Crunch", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_alpino_choc", "name": "Alpino Chocolate Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 590, "baseProtein": 19, "baseCarbs": 36, "baseFats": 41},
+    {"id": "pb_alpino_hp", "name": "Alpino High Protein Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 570, "baseProtein": 33, "baseCarbs": 21, "baseFats": 40},
+    {"id": "pb_alpino_dark_choc", "name": "Alpino Dark Chocolate Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 580, "baseProtein": 25, "baseCarbs": 28, "baseFats": 42},
+
+    {"id": "pb_pintola_natural", "name": "Pintola All Natural Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_pintola_hp", "name": "Pintola High Protein Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 570, "baseProtein": 33, "baseCarbs": 21, "baseFats": 40},
+    {"id": "pb_pintola_organic", "name": "Pintola Organic Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_pintola_choc", "name": "Pintola Chocolate Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 595, "baseProtein": 20, "baseCarbs": 35, "baseFats": 42},
+
+    {"id": "pb_myfit_smooth", "name": "MyFitness Peanut Butter Smooth", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 620, "baseProtein": 26, "baseCarbs": 18, "baseFats": 50},
+    {"id": "pb_myfit_crunchy", "name": "MyFitness Peanut Butter Crunchy", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 620, "baseProtein": 26, "baseCarbs": 18, "baseFats": 50},
+    {"id": "pb_myfit_choc", "name": "MyFitness Chocolate Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 610, "baseProtein": 22, "baseCarbs": 31, "baseFats": 45},
+
+    {"id": "pb_asitis_natural", "name": "AS-IT-IS Peanut Butter Natural", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_asitis_crunchy", "name": "AS-IT-IS Peanut Butter Crunchy", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+
+    {"id": "pb_mb_hp", "name": "MuscleBlaze High Protein Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 550, "baseProtein": 30, "baseCarbs": 25, "baseFats": 35},
+    {"id": "pb_mb_natural", "name": "MuscleBlaze Natural Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 600, "baseProtein": 29, "baseCarbs": 15, "baseFats": 48},
+
+    {"id": "pb_mp_smooth", "name": "MyProtein Peanut Butter Smooth", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 579, "baseProtein": 30, "baseCarbs": 12, "baseFats": 46},
+    {"id": "pb_mp_crunchy", "name": "MyProtein Peanut Butter Crunchy", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 579, "baseProtein": 30, "baseCarbs": 12, "baseFats": 46},
+
+    {"id": "pb_sundrop_smooth", "name": "Sundrop Peanut Butter Smooth", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 620, "baseProtein": 25, "baseCarbs": 20, "baseFats": 50},
+    {"id": "pb_sundrop_crunchy", "name": "Sundrop Peanut Butter Crunchy", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 620, "baseProtein": 25, "baseCarbs": 20, "baseFats": 50},
+    
+    {"id": "pb_droetker", "name": "Dr Oetker FunFoods Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 620, "baseProtein": 25, "baseCarbs": 20, "baseFats": 50},
+    {"id": "pb_disano", "name": "DiSano Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 625, "baseProtein": 30, "baseCarbs": 18, "baseFats": 49},
+    {"id": "pb_bagrrys", "name": "Bagrrys Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 19, "baseFats": 49},
+    {"id": "pb_yogabar", "name": "Yoga Bar Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 580, "baseProtein": 26, "baseCarbs": 22, "baseFats": 45},
+    {"id": "pb_happyjars", "name": "Happy Jars Peanut Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 630, "baseProtein": 30, "baseCarbs": 18, "baseFats": 49},
+
+    # OATS (per 100g)
+    {"id": "o_yogabar", "name": "Yogabar Protein Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 380, "baseProtein": 26, "baseCarbs": 50, "baseFats": 8},
+    {"id": "o_saffola", "name": "Saffola Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 389, "baseProtein": 13, "baseCarbs": 66, "baseFats": 8},
+    {"id": "o_quaker", "name": "Quaker Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 389, "baseProtein": 13, "baseCarbs": 66, "baseFats": 8},
+    {"id": "o_bagrrys_o", "name": "Bagrrys Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 388, "baseProtein": 14, "baseCarbs": 65, "baseFats": 8},
+    {"id": "o_true_elem", "name": "True Elements Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 385, "baseProtein": 13, "baseCarbs": 66, "baseFats": 8},
+    {"id": "o_kelloggs", "name": "Kelloggs Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 380, "baseProtein": 11, "baseCarbs": 68, "baseFats": 8},
+    {"id": "o_plain", "name": "Plain Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 389, "baseProtein": 13, "baseCarbs": 66, "baseFats": 8},
+    {"id": "o_masala", "name": "Masala Oats", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 370, "baseProtein": 11, "baseCarbs": 64, "baseFats": 8},
+
+    # RICE
+    {"id": "r_white", "name": "White Rice", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 130, "baseProtein": 2.7, "baseCarbs": 28, "baseFats": 0.3},
+    {"id": "r_matta", "name": "Matta Rice", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 140, "baseProtein": 3, "baseCarbs": 30, "baseFats": 0.5},
+    {"id": "r_jeerakasala", "name": "Jeerakasala Rice", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 132, "baseProtein": 2.8, "baseCarbs": 28.5, "baseFats": 0.4},
+    {"id": "r_brown", "name": "Brown Rice", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 112, "baseProtein": 2.6, "baseCarbs": 23, "baseFats": 0.9},
+    {"id": "r_red", "name": "Red Rice", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 130, "baseProtein": 2.6, "baseCarbs": 27, "baseFats": 0.5},
+
+    # BREAKFAST
+    {"id": "b_chapathi", "name": "Chapathi", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 40, "baseCalories": 106, "baseProtein": 3.5, "baseCarbs": 20, "baseFats": 1.5},
+    {"id": "b_porotta", "name": "Porotta", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 80, "baseCalories": 270, "baseProtein": 5, "baseCarbs": 40, "baseFats": 10},
+    {"id": "b_appam", "name": "Appam", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 60, "baseCalories": 120, "baseProtein": 2, "baseCarbs": 25, "baseFats": 1.5},
+    {"id": "b_idiyappam", "name": "Idiyappam", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 50, "baseCalories": 70, "baseProtein": 1.5, "baseCarbs": 15, "baseFats": 0.5},
+    {"id": "b_dosa", "name": "Dosa", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 80, "baseCalories": 130, "baseProtein": 3, "baseCarbs": 25, "baseFats": 2.5},
+    {"id": "b_masala_dosa", "name": "Masala Dosa", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 200, "baseCalories": 290, "baseProtein": 7, "baseCarbs": 50, "baseFats": 7},
+    {"id": "b_idli", "name": "Idli", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 50, "baseCalories": 65, "baseProtein": 2, "baseCarbs": 14, "baseFats": 0.2},
+    {"id": "b_puttu", "name": "Puttu", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 100, "baseCalories": 180, "baseProtein": 3.5, "baseCarbs": 38, "baseFats": 1.5},
+    {"id": "b_upma", "name": "Upma", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 130, "baseProtein": 3, "baseCarbs": 22, "baseFats": 3.5},
+
+    # CURRIES (per 100g)
+    {"id": "c_chicken", "name": "Chicken Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 160, "baseProtein": 12, "baseCarbs": 6, "baseFats": 10},
+    {"id": "c_beef", "name": "Beef Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 195, "baseProtein": 18, "baseCarbs": 4, "baseFats": 12},
+    {"id": "c_fish", "name": "Fish Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 130, "baseProtein": 14, "baseCarbs": 5, "baseFats": 6},
+    {"id": "c_egg", "name": "Egg Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 150, "baseProtein": 8, "baseCarbs": 5, "baseFats": 11},
+    {"id": "c_veg", "name": "Vegetable Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 105, "baseProtein": 3, "baseCarbs": 10, "baseFats": 6},
+    {"id": "c_sambar", "name": "Sambar", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 80, "baseProtein": 4, "baseCarbs": 11, "baseFats": 2},
+    {"id": "c_rasam", "name": "Rasam", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 35, "baseProtein": 1.5, "baseCarbs": 6, "baseFats": 0.5},
+    {"id": "c_avial", "name": "Avial", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 120, "baseProtein": 3, "baseCarbs": 9, "baseFats": 8},
+    {"id": "c_thoran", "name": "Thoran", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 100, "baseProtein": 3, "baseCarbs": 8, "baseFats": 6},
+    {"id": "c_olan", "name": "Olan", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 90, "baseProtein": 1.5, "baseCarbs": 6, "baseFats": 7},
+    {"id": "c_kootu", "name": "Kootu Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 110, "baseProtein": 4, "baseCarbs": 12, "baseFats": 5},
+    {"id": "c_theeyal", "name": "Theeyal", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 130, "baseProtein": 3, "baseCarbs": 10, "baseFats": 9},
+
+    # MEATS GRILLED/FRIED (per 100g)
+    {"id": "g_alfaham", "name": "Alfaham Chicken", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 200, "baseProtein": 24, "baseCarbs": 2, "baseFats": 11},
+    {"id": "g_shawaya", "name": "Shawaya Chicken", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 220, "baseProtein": 23, "baseCarbs": 3, "baseFats": 13},
+    {"id": "g_grilled", "name": "Grilled Chicken", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 165, "baseProtein": 31, "baseCarbs": 0, "baseFats": 3.6},
+    {"id": "g_tandoori", "name": "Tandoori Chicken", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 170, "baseProtein": 26, "baseCarbs": 1.5, "baseFats": 7},
+    {"id": "g_ck_fry", "name": "Chicken Fry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 255, "baseProtein": 20, "baseCarbs": 8, "baseFats": 16},
+    {"id": "g_ck_roast", "name": "Chicken Roast", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 240, "baseProtein": 22, "baseCarbs": 5, "baseFats": 14},
+    {"id": "g_beef_fry", "name": "Beef Fry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 280, "baseProtein": 25, "baseCarbs": 4, "baseFats": 18},
+    {"id": "g_fish_fry", "name": "Fish Fry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 220, "baseProtein": 20, "baseCarbs": 8, "baseFats": 12},
+    {"id": "g_fish_pol", "name": "Fish Pollichathu", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 200, "baseProtein": 21, "baseCarbs": 5, "baseFats": 10},
+
+    # COMBOS
+    {"id": "d_par_beef", "name": "Parotta and Beef", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 285, "baseProtein": 10, "baseCarbs": 30, "baseFats": 14},
+    {"id": "d_kap_fish", "name": "Kappa and Fish Curry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 170, "baseProtein": 7, "baseCarbs": 22, "baseFats": 6},
+    {"id": "d_kap_beef", "name": "Kappa and Beef", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 220, "baseProtein": 11, "baseCarbs": 22, "baseFats": 10},
+    {"id": "d_ck_biri", "name": "Chicken Biriyani", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 200, "baseProtein": 9, "baseCarbs": 26, "baseFats": 7},
+    {"id": "d_bf_biri", "name": "Beef Biriyani", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 230, "baseProtein": 10, "baseCarbs": 26, "baseFats": 9},
+    {"id": "d_vg_biri", "name": "Veg Biriyani", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 170, "baseProtein": 4, "baseCarbs": 28, "baseFats": 5},
+
+    # FRUITS
+    {"id": "f_banana", "name": "Banana", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 89, "baseProtein": 1, "baseCarbs": 23, "baseFats": 0.3},
+    {"id": "f_banana_nen", "name": "Nendran Banana", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 200, "baseCalories": 200, "baseProtein": 2.2, "baseCarbs": 51, "baseFats": 0.6},
+    {"id": "f_banana_rob", "name": "Robusta Banana", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 120, "baseCalories": 110, "baseProtein": 1.3, "baseCarbs": 27, "baseFats": 0.4},
+    {"id": "f_apple", "name": "Apple", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 180, "baseCalories": 95, "baseProtein": 0.5, "baseCarbs": 25, "baseFats": 0.3},
+    {"id": "f_orange", "name": "Orange", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 130, "baseCalories": 62, "baseProtein": 1.2, "baseCarbs": 15, "baseFats": 0.2},
+    {"id": "f_mosambi", "name": "Mosambi", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 150, "baseCalories": 65, "baseProtein": 1.2, "baseCarbs": 16, "baseFats": 0.2},
+    {"id": "f_mango", "name": "Mango", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 60, "baseProtein": 0.8, "baseCarbs": 15, "baseFats": 0.4},
+    {"id": "f_papaya", "name": "Papaya", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 43, "baseProtein": 0.5, "baseCarbs": 11, "baseFats": 0.3},
+    {"id": "f_pine", "name": "Pineapple", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 50, "baseProtein": 0.5, "baseCarbs": 13, "baseFats": 0.1},
+    {"id": "f_water", "name": "Watermelon", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 30, "baseProtein": 0.6, "baseCarbs": 8, "baseFats": 0.2},
+    {"id": "f_musk", "name": "Muskmelon", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 34, "baseProtein": 0.8, "baseCarbs": 8, "baseFats": 0.2},
+    {"id": "f_guava", "name": "Guava", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 165, "baseCalories": 112, "baseProtein": 4.2, "baseCarbs": 24, "baseFats": 1.6},
+    {"id": "f_pom", "name": "Pomegranate", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 83, "baseProtein": 1.7, "baseCarbs": 19, "baseFats": 1.2},
+    {"id": "f_grp_b", "name": "Black Grapes", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 67, "baseProtein": 0.6, "baseCarbs": 17, "baseFats": 0.4},
+    {"id": "f_grp_g", "name": "Green Grapes", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 69, "baseProtein": 0.7, "baseCarbs": 18, "baseFats": 0.2},
+    {"id": "f_straw", "name": "Strawberry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 32, "baseProtein": 0.7, "baseCarbs": 8, "baseFats": 0.3},
+    {"id": "f_blue", "name": "Blueberry", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 57, "baseProtein": 0.7, "baseCarbs": 14, "baseFats": 0.3},
+    {"id": "f_kiwi", "name": "Kiwi", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 75, "baseCalories": 46, "baseProtein": 0.8, "baseCarbs": 11, "baseFats": 0.4},
+    {"id": "f_drag", "name": "Dragon Fruit", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 60, "baseProtein": 1.2, "baseCarbs": 13, "baseFats": 0},
+    {"id": "f_sapota", "name": "Sapota", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 83, "baseProtein": 0.4, "baseCarbs": 19, "baseFats": 1.1},
+    {"id": "f_cust", "name": "Custard Apple", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 94, "baseProtein": 2.1, "baseCarbs": 24, "baseFats": 0.3},
+    {"id": "f_jack", "name": "Jackfruit", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 95, "baseProtein": 1.7, "baseCarbs": 23, "baseFats": 0.6},
+
+    # VEG (per 100g)
+    {"id": "v_potato", "name": "Potato", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 77, "baseProtein": 2, "baseCarbs": 17, "baseFats": 0.1},
+    {"id": "v_onion", "name": "Onion", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 40, "baseProtein": 1.1, "baseCarbs": 9, "baseFats": 0.1},
+    {"id": "v_tomato", "name": "Tomato", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 18, "baseProtein": 0.9, "baseCarbs": 4, "baseFats": 0.2},
+    {"id": "v_carrot", "name": "Carrot", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 41, "baseProtein": 0.9, "baseCarbs": 10, "baseFats": 0.2},
+    {"id": "v_beans", "name": "Beans", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 31, "baseProtein": 1.8, "baseCarbs": 7, "baseFats": 0.2},
+    {"id": "v_cabbage", "name": "Cabbage", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 25, "baseProtein": 1.3, "baseCarbs": 6, "baseFats": 0.1},
+    {"id": "v_cauli", "name": "Cauliflower", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 25, "baseProtein": 1.9, "baseCarbs": 5, "baseFats": 0.3},
+    {"id": "v_broc", "name": "Broccoli", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 34, "baseProtein": 2.8, "baseCarbs": 7, "baseFats": 0.4},
+    {"id": "v_spinach", "name": "Spinach", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 23, "baseProtein": 2.9, "baseCarbs": 3.6, "baseFats": 0.4},
+    {"id": "v_amaranth", "name": "Amaranth Leaves", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 23, "baseProtein": 2.5, "baseCarbs": 4, "baseFats": 0.3},
+    {"id": "v_drumstick", "name": "Drumstick", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 37, "baseProtein": 2.1, "baseCarbs": 8, "baseFats": 0.2},
+    {"id": "v_drum_lv", "name": "Drumstick Leaves", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 64, "baseProtein": 9.4, "baseCarbs": 8, "baseFats": 1.4},
+    {"id": "v_bitter", "name": "Bitter Gourd", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 17, "baseProtein": 1, "baseCarbs": 4, "baseFats": 0.2},
+    {"id": "v_snake", "name": "Snake Gourd", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 18, "baseProtein": 0.5, "baseCarbs": 3, "baseFats": 0.3},
+    {"id": "v_ash", "name": "Ash Gourd", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 13, "baseProtein": 0.4, "baseCarbs": 3, "baseFats": 0.2},
+    {"id": "v_pumpkin", "name": "Pumpkin", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 26, "baseProtein": 1, "baseCarbs": 6.5, "baseFats": 0.1},
+    {"id": "v_cucum", "name": "Cucumber", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 15, "baseProtein": 0.7, "baseCarbs": 3.6, "baseFats": 0.1},
+    {"id": "v_capsi", "name": "Capsicum", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 31, "baseProtein": 1, "baseCarbs": 6, "baseFats": 0.3},
+    {"id": "v_green_ch", "name": "Green Chilli", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 40, "baseProtein": 1.9, "baseCarbs": 9, "baseFats": 0.4},
+    {"id": "v_garlic", "name": "Garlic", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 149, "baseProtein": 6.4, "baseCarbs": 33, "baseFats": 0.5},
+    {"id": "v_ginger", "name": "Ginger", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 80, "baseProtein": 1.8, "baseCarbs": 18, "baseFats": 0.7},
+    {"id": "v_beetroot", "name": "Beetroot", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 43, "baseProtein": 1.6, "baseCarbs": 10, "baseFats": 0.2},
+    {"id": "v_brinjal", "name": "Brinjal", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 25, "baseProtein": 1, "baseCarbs": 6, "baseFats": 0.2},
+    {"id": "v_okra", "name": "Okra", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 33, "baseProtein": 1.9, "baseCarbs": 7, "baseFats": 0.2},
+
+    # DAIRY/EGGS
+    {"id": "d_milk_full", "name": "Milk", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 62, "baseProtein": 3.2, "baseCarbs": 4.8, "baseFats": 3.4},
+    {"id": "d_curd", "name": "Curd", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 61, "baseProtein": 3.5, "baseCarbs": 4.5, "baseFats": 3.1},
+    {"id": "d_butter_m", "name": "Buttermilk", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 40, "baseProtein": 3, "baseCarbs": 5, "baseFats": 1},
+    {"id": "d_paneer", "name": "Paneer", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 265, "baseProtein": 18, "baseCarbs": 1.2, "baseFats": 21},
+    {"id": "d_cheese", "name": "Cheese", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 400, "baseProtein": 25, "baseCarbs": 1.3, "baseFats": 33},
+    {"id": "e_boiled", "name": "Boiled Egg", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 50, "baseCalories": 78, "baseProtein": 6.3, "baseCarbs": 0.6, "baseFats": 5.3},
+    {"id": "e_oml", "name": "Omelette", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 60, "baseCalories": 100, "baseProtein": 6.5, "baseCarbs": 1, "baseFats": 8},
+    {"id": "e_roast", "name": "Egg Roast", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 100, "baseCalories": 180, "baseProtein": 9, "baseCarbs": 5, "baseFats": 13},
+    {"id": "e_bhurji", "name": "Egg Bhurji", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 165, "baseProtein": 11, "baseCarbs": 4, "baseFats": 12},
+
+    # BEVERAGES
+    {"id": "bev_tea", "name": "Tea", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 30, "baseProtein": 1, "baseCarbs": 5, "baseFats": 0.8},
+    {"id": "bev_black_tea", "name": "Black Tea", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 1, "baseProtein": 0, "baseCarbs": 0, "baseFats": 0},
+    {"id": "bev_milk_tea", "name": "Milk Tea", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 50, "baseProtein": 1.7, "baseCarbs": 8, "baseFats": 1.5},
+    {"id": "bev_green_tea", "name": "Green Tea", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 1, "baseProtein": 0, "baseCarbs": 0, "baseFats": 0},
+    {"id": "bev_lemon_tea", "name": "Lemon Tea", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 2, "baseProtein": 0, "baseCarbs": 0.5, "baseFats": 0},
+    {"id": "bev_coffee", "name": "Coffee", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 35, "baseProtein": 1, "baseCarbs": 5, "baseFats": 1},
+    {"id": "bev_black_coffee", "name": "Black Coffee", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 2, "baseProtein": 0, "baseCarbs": 0, "baseFats": 0},
+    {"id": "bev_cold_coffee", "name": "Cold Coffee", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 80, "baseProtein": 2.5, "baseCarbs": 12, "baseFats": 2.5},
+
+    # SWEETS/NUTS/SPREADS
+    {"id": "s_sugar", "name": "Sugar", "baseQuantity": 1, "baseUnit": "tsp", "gramsPerPiece": 5, "baseCalories": 19, "baseProtein": 0, "baseCarbs": 5, "baseFats": 0},
+    {"id": "s_jaggery", "name": "Jaggery", "baseQuantity": 1, "baseUnit": "tsp", "gramsPerPiece": 5, "baseCalories": 19, "baseProtein": 0, "baseCarbs": 4.9, "baseFats": 0},
+    {"id": "s_honey", "name": "Honey", "baseQuantity": 1, "baseUnit": "tsp", "gramsPerPiece": 7, "baseCalories": 21, "baseProtein": 0, "baseCarbs": 5.7, "baseFats": 0},
+
+    {"id": "n_peanuts", "name": "Peanuts", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 567, "baseProtein": 26, "baseCarbs": 16, "baseFats": 49},
+    {"id": "n_masala_peanuts", "name": "Masala Peanuts", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 540, "baseProtein": 22, "baseCarbs": 22, "baseFats": 38},
+    {"id": "n_roast_peanuts", "name": "Roasted Peanuts", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 585, "baseProtein": 24, "baseCarbs": 21, "baseFats": 49},
+    {"id": "n_cashew", "name": "Cashew Nuts", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 553, "baseProtein": 18, "baseCarbs": 30, "baseFats": 44},
+    {"id": "n_almonds", "name": "Almonds", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 579, "baseProtein": 21, "baseCarbs": 22, "baseFats": 50},
+    {"id": "n_walnuts", "name": "Walnuts", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 654, "baseProtein": 15, "baseCarbs": 14, "baseFats": 65},
+    {"id": "n_dates", "name": "Dates", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 7, "baseCalories": 20, "baseProtein": 0.2, "baseCarbs": 5.3, "baseFats": 0},
+    {"id": "n_raisins", "name": "Raisins", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 299, "baseProtein": 3.1, "baseCarbs": 79, "baseFats": 0.5},
+
+    {"id": "c_mayo", "name": "Mayonnaise", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 680, "baseProtein": 1, "baseCarbs": 1.5, "baseFats": 75},
+    {"id": "c_ketchup", "name": "Ketchup", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 100, "baseProtein": 1, "baseCarbs": 24, "baseFats": 0.4},
+    {"id": "c_coc_chutney", "name": "Coconut Chutney", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 200, "baseProtein": 4, "baseCarbs": 8, "baseFats": 17},
+    {"id": "c_mint_chutney", "name": "Mint Chutney", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 60, "baseProtein": 2, "baseCarbs": 10, "baseFats": 1},
+    {"id": "c_mango_pickle", "name": "Mango Pickle", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 250, "baseProtein": 1, "baseCarbs": 12, "baseFats": 22},
+    {"id": "c_lime_pickle", "name": "Lime Pickle", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 230, "baseProtein": 1, "baseCarbs": 14, "baseFats": 19},
+
+    {"id": "b_white_br", "name": "White Bread", "baseQuantity": 1, "baseUnit": "slice", "gramsPerPiece": 28, "baseCalories": 75, "baseProtein": 2.5, "baseCarbs": 14, "baseFats": 1},
+    {"id": "b_brwn_br", "name": "Brown Bread", "baseQuantity": 1, "baseUnit": "slice", "gramsPerPiece": 30, "baseCalories": 70, "baseProtein": 3, "baseCarbs": 13, "baseFats": 1},
+    {"id": "b_wheat_br", "name": "Whole Wheat Bread", "baseQuantity": 1, "baseUnit": "slice", "gramsPerPiece": 30, "baseCalories": 75, "baseProtein": 3.5, "baseCarbs": 13, "baseFats": 1},
+    {"id": "b_jam", "name": "Jam", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 250, "baseProtein": 0.4, "baseCarbs": 65, "baseFats": 0},
+    {"id": "b_butter", "name": "Butter", "baseQuantity": 100, "baseUnit": "grams", "baseCalories": 717, "baseProtein": 0.9, "baseCarbs": 0.1, "baseFats": 81},
+
+    {"id": "b_bisc", "name": "Biscuits", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 8, "baseCalories": 38, "baseProtein": 0.7, "baseCarbs": 5.5, "baseFats": 1.5},
+    {"id": "b_marie", "name": "Marie Biscuit", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 5, "baseCalories": 22, "baseProtein": 0.4, "baseCarbs": 4, "baseFats": 0.5},
+    {"id": "b_good_day", "name": "Good Day Biscuit", "baseQuantity": 1, "baseUnit": "piece", "gramsPerPiece": 8, "baseCalories": 40, "baseProtein": 0.5, "baseCarbs": 5, "baseFats": 2},
+
+    {"id": "d_soft", "name": "Soft Drinks", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 42, "baseProtein": 0, "baseCarbs": 11, "baseFats": 0},
+    {"id": "d_fruit_j", "name": "Fruit Juice", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 50, "baseProtein": 0.4, "baseCarbs": 12, "baseFats": 0.1},
+    {"id": "d_tend_coc", "name": "Tender Coconut Water", "baseQuantity": 100, "baseUnit": "ml", "baseCalories": 19, "baseProtein": 0.7, "baseCarbs": 3.7, "baseFats": 0.2}
+]
+
+out = "import { CustomFoodTemplate } from '../types';\n\nexport const LOCAL_FOOD_DB: CustomFoodTemplate[] = [\n"
+for f in foods:
+    out += format_food(f) + "\n"
+out += "];\n"
+
+with open("src/utils/foodDatabase.ts", "w") as f:
+    f.write(out)

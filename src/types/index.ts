@@ -55,3 +55,14 @@ export interface CustomFoodTemplate {
   baseFats: number;
   gramsPerPiece?: number; // Optional weight in grams for 1 "piece"
 }
+
+/**
+ * One body-weight measurement. Stored locally and mirrored to Firestore at
+ * /users/{uid}/weights/{YYYY-MM-DD}. One entry per day; logging again
+ * overwrites today's value.
+ */
+export interface WeightEntry {
+  date: string;     // YYYY-MM-DD
+  weight: number;   // kg
+  loggedAt: string; // ISO timestamp
+}

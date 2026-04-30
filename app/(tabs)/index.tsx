@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useContext } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
-import { UserProfile, DailyLog, FoodItem, MealType } from '../../src/types';
+import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry } from '../../src/types';
+import { tokens } from '../../src/theme/tokens';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -25,6 +26,9 @@ export default function DashboardScreen() {
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ ok: true });
   const [weekKcal, setWeekKcal] = useState<number[]>([]); // length 7, oldest -> newest
+  const [streakDays, setStreakDays] = useState(0);
+  const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -78,15 +82,23 @@ export default function DashboardScreen() {
       setLog(daily);
       setWater(daily?.waterIntake ?? 0);
 
-      // 7-day kcal trail (only when viewing today, to keep loads cheap).
+      // 7-day kcal trail, streak, and weight history — only when viewing
+      // today, to keep loads cheap on past-day browsing.
       if (dateStr === getLocalDateString(new Date())) {
         const dates = getRecentDateStrings(7);
         const logs = await Promise.all(dates.map(d => getDailyLog(d)));
         setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
+
+        if (prof?.targetCalories) {
+          setStreakDays(await computeKcalStreak(prof.targetCalories));
+        }
+        setWeightHistory(await getWeightHistory());
       }
     } catch (e: any) {
       console.error('loadData failed', e);
       Alert.alert("Couldn't refresh", "Pull down to try again.");
+    } finally {
+      setInitialLoadDone(true);
     }
   };
 
@@ -207,6 +219,25 @@ export default function DashboardScreen() {
   // 7-day average kcal
   const weekAvg = weekKcal.length > 0 ? Math.round(weekKcal.reduce((a, b) => a + b, 0) / weekKcal.length) : 0;
   const weekMax = Math.max(1, ...weekKcal);
+
+  // Skeleton loader: shown briefly on first mount before AsyncStorage read
+  // resolves. Replaces the previous "blank flash" with placeholder shapes
+  // that match the final layout — feels much faster even though it's the
+  // same data underneath.
+  if (!initialLoadDone) {
+    const shimmer = isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0';
+    return (
+      <LinearGradient colors={bgColors} style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={[styles.skelLine, { backgroundColor: shimmer, width: '40%', height: 14, marginBottom: 24 }]} />
+          <View style={[styles.skelLine, { backgroundColor: shimmer, width: '60%', height: 36, marginBottom: 32 }]} />
+          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 160, marginBottom: 24 }]} />
+          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 90, marginBottom: 24 }]} />
+          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 200 }]} />
+        </ScrollView>
+      </LinearGradient>
+    );
+  }
 
   if (!profile) {
     return (
@@ -348,27 +379,81 @@ export default function DashboardScreen() {
 
         {/* 7-day mini summary — only shown when viewing today */}
         {weekKcal.length === 7 && currentDate.toDateString() === new Date().toDateString() && (
-          <View style={[styles.weekCard, {backgroundColor: cardBg, borderColor}]}>
-            <View style={styles.weekHeaderRow}>
-              <Text style={[styles.weekTitle, {color: textPrimary}]}>Last 7 days</Text>
-              <Text style={[styles.weekAvg, {color: textSecondary}]}>{weekAvg} kcal/day avg</Text>
+          <View style={styles.summaryRow}>
+            {/* Streak card */}
+            <View style={[styles.streakCard, {backgroundColor: cardBg, borderColor}]}>
+              <View style={styles.streakIconWrap}>
+                <FontAwesome5 name="fire" size={18} color={streakDays > 0 ? tokens.brand.streak : textSecondary} solid={streakDays > 0} />
+              </View>
+              <Text style={[styles.streakNumber, {color: textPrimary}]}>{streakDays}</Text>
+              <Text style={[styles.streakLabel, {color: textSecondary}]}>{streakDays === 1 ? 'day streak' : 'day streak'}</Text>
             </View>
-            <View style={styles.weekBarsRow}>
-              {weekKcal.map((kcal, i) => {
-                const h = Math.max(4, Math.round((kcal / weekMax) * 56));
-                const isToday = i === weekKcal.length - 1;
-                return (
-                  <View key={i} style={styles.weekBarCol}>
-                    <View style={[styles.weekBar, { height: h, backgroundColor: isToday ? '#3b82f6' : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
-                    <Text style={[styles.weekDay, {color: textSecondary}]}>
-                      {(() => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, {weekday: 'short'}).slice(0, 1); })()}
-                    </Text>
-                  </View>
-                );
-              })}
+
+            {/* 7-day chart */}
+            <View style={[styles.weekCard, {backgroundColor: cardBg, borderColor, flex: 2}]}>
+              <View style={styles.weekHeaderRow}>
+                <Text style={[styles.weekTitle, {color: textPrimary}]}>Last 7 days</Text>
+                <Text style={[styles.weekAvg, {color: textSecondary}]}>{weekAvg} avg</Text>
+              </View>
+              <View style={styles.weekBarsRow}>
+                {weekKcal.map((kcal, i) => {
+                  const h = Math.max(4, Math.round((kcal / weekMax) * 50));
+                  const isToday = i === weekKcal.length - 1;
+                  return (
+                    <View key={i} style={styles.weekBarCol}>
+                      <View style={[styles.weekBar, { height: h, backgroundColor: isToday ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                      <Text style={[styles.weekDay, {color: textSecondary}]}>
+                        {(() => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, {weekday: 'short'}).slice(0, 1); })()}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
             </View>
           </View>
         )}
+
+        {/* Weight trend mini card */}
+        {weightHistory.length >= 2 && currentDate.toDateString() === new Date().toDateString() && (() => {
+          const recent = weightHistory.slice(-14);
+          const minW = Math.min(...recent.map(e => e.weight));
+          const maxW = Math.max(...recent.map(e => e.weight));
+          const range = Math.max(0.5, maxW - minW);
+          const first = recent[0].weight;
+          const last = recent[recent.length - 1].weight;
+          const delta = last - first;
+          const trendIcon = Math.abs(delta) < 0.2 ? 'arrow-right' : delta > 0 ? 'arrow-trend-up' : 'arrow-trend-down';
+          const trendColor = Math.abs(delta) < 0.2 ? textSecondary
+            : (profile.goal === 'cutting' ? (delta < 0 ? '#10b981' : '#ef4444')
+              : profile.goal === 'bulking' ? (delta > 0 ? '#10b981' : '#ef4444')
+              : textSecondary);
+          return (
+            <View style={[styles.weightCard, {backgroundColor: cardBg, borderColor}]}>
+              <View style={{flex: 1}}>
+                <Text style={[styles.weightTitle, {color: textPrimary}]}>Weight</Text>
+                <View style={{flexDirection: 'row', alignItems: 'baseline'}}>
+                  <Text style={[styles.weightValue, {color: textPrimary}]}>{last.toFixed(1)}</Text>
+                  <Text style={[styles.weightUnit, {color: textSecondary}]}> kg</Text>
+                </View>
+                <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 4}}>
+                  <FontAwesome5 name={trendIcon} size={11} color={trendColor} solid />
+                  <Text style={[styles.weightDelta, {color: trendColor}]}>
+                    {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg over {recent.length}d
+                  </Text>
+                </View>
+              </View>
+              {/* Sparkline */}
+              <View style={styles.sparklineWrap}>
+                {recent.map((entry, i) => {
+                  const h = 4 + Math.round(((entry.weight - minW) / range) * 28);
+                  return (
+                    <View key={entry.date} style={[styles.sparklineBar, { height: h, backgroundColor: i === recent.length - 1 ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })()}
 
         <LinearGradient 
            colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
@@ -647,6 +732,26 @@ const styles = StyleSheet.create({
 
   syncBanner: { backgroundColor: '#dc2626', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 12, marginBottom: 16 },
   syncBannerText: { color: '#fff', fontSize: 13, fontWeight: '700', flex: 1 },
+
+  // Skeleton loader
+  skelLine: { borderRadius: 6 },
+  skelBlock: { borderRadius: 16 },
+
+  // Summary row (streak + 7-day chart)
+  summaryRow: { flexDirection: 'row', gap: 12, marginBottom: 25 },
+  streakCard: { flex: 1, borderRadius: 24, padding: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  streakIconWrap: { marginBottom: 6 },
+  streakNumber: { fontSize: 32, fontWeight: '900', letterSpacing: -1 },
+  streakLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
+
+  // Weight card
+  weightCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 24, padding: 18, marginBottom: 25, borderWidth: 1 },
+  weightTitle: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
+  weightValue: { fontSize: 28, fontWeight: '900', letterSpacing: -1 },
+  weightUnit: { fontSize: 14, fontWeight: '700' },
+  weightDelta: { fontSize: 12, fontWeight: '700', marginLeft: 6 },
+  sparklineWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 36, marginLeft: 16 },
+  sparklineBar: { width: 4, borderRadius: 2 },
 
   weekCard: { borderRadius: 24, padding: 18, marginBottom: 25, borderWidth: 1 },
   weekHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },

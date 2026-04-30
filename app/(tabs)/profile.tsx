@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { calculateProfileTargets } from '../../src/utils/calculations';
-import { saveProfile, getProfile, clearAuthState, clearAllLocalData } from '../../src/utils/storage';
+import { saveProfile, getProfile, clearAuthState, clearAllLocalData, saveWeightEntry, getWeightHistory } from '../../src/utils/storage';
+import { WeightEntry } from '../../src/types';
+import { tokens } from '../../src/theme/tokens';
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
@@ -26,6 +28,8 @@ export default function ProfileScreen() {
   const [targetKcal, setTargetKcal] = useState('');
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
+  const [todayWeightInput, setTodayWeightInput] = useState('');
   const router = useRouter();
 
   // Theme configuration
@@ -41,6 +45,7 @@ export default function ProfileScreen() {
   }, []);
 
   const loadData = async () => {
+    setWeightHistory(await getWeightHistory());
     const data = await getProfile();
     if (data) {
       setProfile(data);
@@ -114,6 +119,25 @@ export default function ProfileScreen() {
     setProfile(newProfile);
     await saveProfile(newProfile);
     Alert.alert('Saved', 'Your profile and targets are updated.');
+  };
+
+  const handleLogTodayWeight = async () => {
+    Keyboard.dismiss();
+    const w = parseFloat(todayWeightInput);
+    if (isNaN(w) || w <= 0 || w > 500) {
+      Alert.alert('Invalid weight', 'Enter a number between 1 and 500 kg.');
+      return;
+    }
+    await saveWeightEntry(w);
+    // Also update the live profile weight so the calorie calc reflects it.
+    if (profile) {
+      const updated: UserProfile = { ...profile, weight: w };
+      await saveProfile(updated);
+      setProfile(updated);
+      setWeight(w.toString());
+    }
+    setWeightHistory(await getWeightHistory());
+    setTodayWeightInput('');
   };
 
   const handleLogout = async () => {
@@ -265,6 +289,58 @@ export default function ProfileScreen() {
           </View>
         )}
 
+        {/* Weight tracking — separate from the static profile fields so users
+            can quickly log today's weight without re-saving the whole profile. */}
+        <View style={[styles.card, {backgroundColor: cardBg, borderColor, marginTop: 0}]}>
+          <Text style={[styles.cardTitle, {color: textPrimary}]}>Weight tracking</Text>
+          <Text style={[styles.cardSubtitle, {color: textSecondary}]}>Log today's weight to see your trend over time.</Text>
+
+          <View style={[styles.inputRow, {marginTop: 16, alignItems: 'flex-end'}]}>
+            <View style={[styles.inputGroup, { flex: 1, marginBottom: 0 }]}>
+              <Text style={[styles.label, {color: textSecondary}]}>Today (kg)</Text>
+              <TextInput
+                style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]}
+                keyboardType="numeric"
+                placeholder={profile?.weight ? profile.weight.toString() : '70'}
+                placeholderTextColor="#94a3b8"
+                value={todayWeightInput}
+                onChangeText={setTodayWeightInput}
+              />
+            </View>
+            <TouchableOpacity onPress={handleLogTodayWeight} style={[styles.weightLogBtn, {backgroundColor: tokens.brand.primary}]}>
+              <Text style={styles.weightLogBtnText}>Log</Text>
+            </TouchableOpacity>
+          </View>
+
+          {weightHistory.length > 0 && (() => {
+            const recent = weightHistory.slice(-30);
+            const minW = Math.min(...recent.map(e => e.weight));
+            const maxW = Math.max(...recent.map(e => e.weight));
+            const range = Math.max(0.5, maxW - minW);
+            const first = recent[0].weight;
+            const last = recent[recent.length - 1].weight;
+            const delta = last - first;
+            return (
+              <View style={{marginTop: 22}}>
+                <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12}}>
+                  <Text style={[styles.label, {color: textSecondary, marginBottom: 0}]}>Last {recent.length} entries</Text>
+                  <Text style={{color: textSecondary, fontSize: 12, fontWeight: '700'}}>
+                    {minW.toFixed(1)} – {maxW.toFixed(1)} kg • {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg
+                  </Text>
+                </View>
+                <View style={styles.weightChart}>
+                  {recent.map((entry, i) => {
+                    const h = 4 + Math.round(((entry.weight - minW) / range) * 56);
+                    return (
+                      <View key={entry.date} style={[styles.weightBar, { height: h, backgroundColor: i === recent.length - 1 ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })()}
+        </View>
+
         <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>Sign out</Text>
         </TouchableOpacity>
@@ -310,5 +386,14 @@ const styles = StyleSheet.create({
   splitNum: { fontSize: 22, fontWeight: '900' },
   splitTag: { fontSize: 12, fontWeight: '800', marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
   logoutBtn: { marginVertical: 30, paddingVertical: 15, alignItems: 'center', borderWidth: 1, borderColor: '#ef4444', borderRadius: 12 },
-  logoutText: { color: '#ef4444', fontWeight: '800', fontSize: 15 }
+  logoutText: { color: '#ef4444', fontWeight: '800', fontSize: 15 },
+
+  cardTitle: { fontSize: 18, fontWeight: '900', marginBottom: 4, letterSpacing: -0.3 },
+  cardSubtitle: { fontSize: 13, fontWeight: '500', lineHeight: 18 },
+
+  weightLogBtn: { paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginLeft: 12 },
+  weightLogBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+
+  weightChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: 64, gap: 3, paddingVertical: 4 },
+  weightBar: { width: 6, borderRadius: 3, flex: 1, maxWidth: 8 },
 });

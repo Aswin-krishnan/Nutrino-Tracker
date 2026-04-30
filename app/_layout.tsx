@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { getAuthState } from '../src/utils/storage';
+import { getAuthState, getProfile } from '../src/utils/storage';
 import { ThemeProvider } from '../src/context/ThemeContext';
 import { DateProvider } from '../src/context/DateContext';
 import * as SplashScreen from 'expo-splash-screen';
@@ -66,14 +66,23 @@ export default function RootLayout() {
         // Wait a tiny bit for the Stack to mount before navigating
         setTimeout(async () => {
           const email = await getAuthState();
-          
+
           // Use segments directly for the initial run
           const atLoginScreen = segments[0] === 'login';
+          const atOnboarding = segments[0] === 'onboarding';
 
           if (!email && !atLoginScreen) {
             router.replace('/login');
           } else if (email && atLoginScreen) {
-            router.replace('/(tabs)');
+            // Logged in but no profile yet → onboard them; otherwise go to tabs.
+            const profile = await getProfile();
+            router.replace(profile ? '/(tabs)' : '/onboarding');
+          } else if (email && !atOnboarding) {
+            // Already in the app — make sure first-time users get onboarding.
+            const profile = await getProfile();
+            if (!profile && segments[0] === '(tabs)') {
+              router.replace('/onboarding');
+            }
           }
 
           await SplashScreen.hideAsync();
