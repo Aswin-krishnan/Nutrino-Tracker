@@ -67,35 +67,43 @@ export default function RootLayout() {
           console.log('OTA Check failed:', e.message);
         }
 
-        const email = await getAuthState();
-        const atLoginScreen = segments[0] === 'login';
-
-        if (!email && !atLoginScreen) {
-          router.replace('/login');
-        } else if (email && atLoginScreen) {
-          router.replace('/(tabs)');
-        }
-
+        // We must set isReady = true first so that the navigator renders.
+        // Otherwise, router.replace will throw an error "Attempted to navigate before mounting the Root Layout component."
         setIsReady(true);
-        await SplashScreen.hideAsync();
         
-        Animated.parallel([
-          Animated.timing(fadeAnim, {
-            toValue: 0,
-            duration: 800,
-            useNativeDriver: true,
-            delay: 300,
-          }),
-          Animated.timing(scaleAnim, {
-            toValue: 2.5,
-            duration: 1000,
-            useNativeDriver: true,
-            easing: Easing.out(Easing.exp),
-            delay: 300,
-          })
-        ]).start(() => {
-          setShowAnimatedSplash(false);
-        });
+        // Wait a tiny bit for the Stack to mount before navigating
+        setTimeout(async () => {
+          const email = await getAuthState();
+          
+          // Use segments directly for the initial run
+          const atLoginScreen = segments[0] === 'login';
+
+          if (!email && !atLoginScreen) {
+            router.replace('/login');
+          } else if (email && atLoginScreen) {
+            router.replace('/(tabs)');
+          }
+
+          await SplashScreen.hideAsync();
+          
+          Animated.parallel([
+            Animated.timing(fadeAnim, {
+              toValue: 0,
+              duration: 800,
+              useNativeDriver: true,
+              delay: 300,
+            }),
+            Animated.timing(scaleAnim, {
+              toValue: 2.5,
+              duration: 1000,
+              useNativeDriver: true,
+              easing: Easing.out(Easing.exp),
+              delay: 300,
+            })
+          ]).start(() => {
+            setShowAnimatedSplash(false);
+          });
+        }, 100);
 
       } catch (e) {
         console.warn('initApp error:', e);
@@ -108,7 +116,7 @@ export default function RootLayout() {
     setTimeout(() => {
       initApp();
     }, 150);
-  }, [segments]);
+  }, []); // Run only once!
 
   if (!isReady) {
     return null; 
