@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Nutrino Firestore Security Rules
+//
+// Data layout (see src/utils/storage.ts):
+//   /users/{uid}/data/profile              -- the UserProfile doc
+//   /users/{uid}/logs/{YYYY-MM-DD}         -- one DailyLog per day
+//   /users/{uid}/custom_foods/{templateId} -- user-created food templates
+//
+// Goal: a signed-in user can only read/write documents under their OWN
+// /users/{uid}/... subtree. Nothing else is publicly readable or writable.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Lock down everything by default. Anything not matched below is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Per-user namespace. The {userId} wildcard must match the caller's uid.
+    match /users/{userId} {
+
+      // The user document itself (rarely used, but keep it consistent).
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      // All known sub-collections live under here. Using {document=**}
+      // covers /data/profile, /logs/{date}, /custom_foods/{id}, plus any
+      // future per-user sub-collection added by the app.
+      match /{path=**} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}

@@ -10,6 +10,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { ThemeContext } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
+import { APP_VERSION } from '../../src/utils/version';
 
 const { width } = Dimensions.get('window');
 
@@ -415,7 +416,7 @@ export default function DashboardScreen() {
         </View>
         
         <View style={styles.versionContainer}>
-          <Text style={[styles.versionText, {color: textSecondary}]}>v1.3.5 • RESCUE MODE</Text>
+          <Text style={[styles.versionText, {color: textSecondary}]}>v{APP_VERSION}</Text>
         </View>
         <View style={{height: 60}}/>
       </ScrollView>

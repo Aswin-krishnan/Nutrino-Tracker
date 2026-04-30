@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { auth } from '../src/config/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
+import { APP_VERSION } from '../src/utils/version';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -164,12 +165,12 @@ export default function LoginScreen() {
           </View>
 
           {!isSignUp && (
-            <TouchableOpacity 
-              onPress={handleForgotPassword} 
-              style={[styles.forgotPasswordBtn, {backgroundColor: '#fee2e2', borderWidth: 2, borderColor: '#ef4444', padding: 15, borderRadius: 12, marginTop: 10, width: '100%', alignItems: 'center'}]} 
+            <TouchableOpacity
+              onPress={handleForgotPassword}
+              style={styles.forgotPasswordBtn}
               disabled={loading}
             >
-              <Text style={[styles.forgotPasswordText, {color: '#b91c1c', fontSize: 16, fontWeight: '900'}]}>FORGOT PASSWORD? (CLICK HERE)</Text>
+              <Text style={styles.forgotPasswordText}>Forgot password?</Text>
             </TouchableOpacity>
           )}
 
@@ -187,7 +188,7 @@ export default function LoginScreen() {
           </TouchableOpacity>
 
           <View style={{marginTop: 20, opacity: 0.3}}>
-            <Text style={{textAlign: 'center', fontSize: 10, color: '#000'}}>Build Config: 1.1.7 | Auth: Firebase</Text>
+            <Text style={{textAlign: 'center', fontSize: 10, color: '#000'}}>Build Config: {APP_VERSION} | Auth: Firebase</Text>
           </View>
         </Animated.View>
         </ScrollView>
@@ -213,6 +214,6 @@ const styles = StyleSheet.create({
   btnText: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 1 },
   btnGhost: { marginTop: 20, alignItems: 'center' },
   btnGhostText: { color: '#718096', fontSize: 14, fontWeight: '700' },
-  forgotPasswordBtn: { alignSelf: 'flex-end', marginBottom: 20 },
+  forgotPasswordBtn: { alignSelf: 'flex-end', marginBottom: 20, paddingVertical: 4 },
   forgotPasswordText: { color: '#2b6cb0', fontSize: 13, fontWeight: '700' }
 });

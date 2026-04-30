@@ -5,7 +5,7 @@ import { saveProfile, getProfile, clearAuthState } from '../../src/utils/storage
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
-import { UserProfile, Gender, GoalType } from '../../src/types';
+import { UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext } from '../../src/context/ThemeContext';
@@ -20,6 +20,7 @@ export default function ProfileScreen() {
   const [age, setAge] = useState('');
   const [gender, setGender] = useState<Gender>('male');
   const [goal, setGoal] = useState<GoalType>('maintenance');
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>('moderate');
   const [waterGoal, setWaterGoal] = useState('8');
   
   const [targetKcal, setTargetKcal] = useState('');
@@ -49,6 +50,7 @@ export default function ProfileScreen() {
       setAge(data.age.toString());
       setGender(data.gender);
       setGoal(data.goal);
+      if (data.activityLevel) setActivityLevel(data.activityLevel);
       if (data.waterGoal !== undefined) setWaterGoal(data.waterGoal.toString());
       if (data.targetCalories !== undefined) setTargetKcal(data.targetCalories.toString());
     }
@@ -63,7 +65,7 @@ export default function ProfileScreen() {
       Alert.alert('Error', 'Please enter your parameters to generate basal metabolic formulas.');
       return;
     }
-    const calculated = calculateProfileTargets(w, h, a, gender, 'moderate', goal);
+    const calculated = calculateProfileTargets(w, h, a, gender, activityLevel, goal);
     setTargetKcal(calculated.targetCalories?.toString() || '2000');
   };
 
@@ -80,7 +82,7 @@ export default function ProfileScreen() {
       return;
     }
 
-    const calculated = calculateProfileTargets(w, h || 170, a || 25, gender, 'moderate', goal);
+    const calculated = calculateProfileTargets(w, h || 170, a || 25, gender, activityLevel, goal);
     
     const customKcal = parseInt(targetKcal);
     let finalKcal = calculated.targetCalories!;
@@ -98,7 +100,7 @@ export default function ProfileScreen() {
       height: h || 170,
       age: a || 25,
       gender,
-      activityLevel: 'moderate',
+      activityLevel,
       goal,
       targetCalories: finalKcal,
       macroSplit: {
@@ -190,6 +192,25 @@ export default function ProfileScreen() {
             {['male', 'female'].map((g) => (
               <TouchableOpacity key={g} style={[styles.choiceBtn, {backgroundColor: gender === g ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: gender === g ? '#3b82f6' : borderColor}]} onPress={() => setGender(g as Gender)}>
                 <Text style={[styles.choiceText, {color: gender === g ? '#3b82f6' : textSecondary, fontWeight: gender===g ? '900':'700'}]}>{g.toUpperCase()}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={[styles.label, {color: textSecondary}]}>Activity Level</Text>
+          <View style={styles.rowWrap}>
+            {([
+              { key: 'sedentary',   label: 'Sedentary' },
+              { key: 'light',       label: 'Light' },
+              { key: 'moderate',    label: 'Moderate' },
+              { key: 'active',      label: 'Active' },
+              { key: 'very_active', label: 'Very Active' },
+            ] as { key: ActivityLevel; label: string }[]).map(({ key, label }) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.choiceBtn, {backgroundColor: activityLevel === key ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: activityLevel === key ? '#3b82f6' : borderColor}]}
+                onPress={() => setActivityLevel(key)}
+              >
+                <Text style={[styles.choiceText, {color: activityLevel === key ? '#3b82f6' : textSecondary, fontWeight: activityLevel === key ? '900' : '700'}]}>{label.toUpperCase()}</Text>
               </TouchableOpacity>
             ))}
           </View>

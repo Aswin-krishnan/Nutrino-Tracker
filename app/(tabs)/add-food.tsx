@@ -84,7 +84,6 @@ export default function AddFoodScreen() {
     if (!selectedTemplate) return;
     Keyboard.dismiss();
     try {
-      const date = getLocalDateString();
       const finalItem: FoodItem = {
         id: Date.now().toString(),
         name: selectedTemplate.name,
