@@ -9,6 +9,8 @@ const AUTH_KEY = '@nutrino_auth';
 const CUSTOM_FOODS_KEY = '@nutrino_custom_foods';
 const SETTINGS_KEY = '@nutrino_settings';
 const SYNC_STATUS_KEY = '@nutrino_sync_status';
+const RECENTS_KEY = '@nutrino_recents';   // last N template ids logged
+const RECENTS_MAX = 10;
 
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
@@ -311,6 +313,27 @@ export const saveCustomFoodTemplate = async (template: CustomFoodTemplate): Prom
     }
   } catch (e) {
     console.error('Failed to save custom food template', e);
+  }
+};
+
+// Recents: track the last N CustomFoodTemplate IDs the user logged so the
+// Add Food screen can offer one-tap re-logging without searching.
+export const getRecentTemplateIds = async (): Promise<string[]> => {
+  try {
+    const v = await AsyncStorage.getItem(RECENTS_KEY);
+    return v ? (JSON.parse(v) as string[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const pushRecentTemplateId = async (templateId: string): Promise<void> => {
+  try {
+    const current = await getRecentTemplateIds();
+    const next = [templateId, ...current.filter(id => id !== templateId)].slice(0, RECENTS_MAX);
+    await AsyncStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  } catch (e) {
+    console.error('Failed to push recent template id', e);
   }
 };
 

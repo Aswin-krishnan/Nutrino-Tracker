@@ -19,6 +19,8 @@ export interface UserProfile {
   waterGoal?: number; // target glasses
 }
 
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
 export interface FoodItem {
   id: string;
   name: string;
@@ -28,6 +30,8 @@ export interface FoodItem {
   fats: number;
   quantity: number; // in grams or servings
   quantityUnit: string;
+  mealType?: MealType; // Optional — older logs may not have it.
+  loggedAt?: string;   // ISO timestamp; older logs may not have it.
 }
 
 export interface DailyLog {

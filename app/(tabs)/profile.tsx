@@ -117,7 +117,7 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = async () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of Nutrino Cloud?', [
+    Alert.alert('Sign out', 'Sign out of your Nutrino account on this device?', [
       { text: 'Cancel', style: 'cancel' },
       { 
         text: 'Sign Out', 
@@ -266,7 +266,7 @@ export default function ProfileScreen() {
         )}
 
         <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
-          <Text style={styles.logoutText}>Sign Out of Account</Text>
+          <Text style={styles.logoutText}>Sign out</Text>
         </TouchableOpacity>
 
         <View style={{height: 60}}/>
