@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext } from '../../src/context/ThemeContext';
 import { useFocusEffect } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { EntranceView } from '../../src/components/EntranceView';
 
 // Notification handler is globally defined in _layout.tsx
 
@@ -224,11 +225,14 @@ export default function RemindersScreen() {
   return (
     <LinearGradient colors={bgColors} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.headerBlock}>
-          <Text style={[styles.headerTitle, {color: textPrimary}]}>Reminders</Text>
-          <Text style={[styles.subtext, {color: textSecondary}]}>Pick when Nutrino should nudge you about meals and water.</Text>
-        </View>
+        <EntranceView>
+          <View style={styles.headerBlock}>
+            <Text style={[styles.headerTitle, {color: textPrimary}]}>Reminders</Text>
+            <Text style={[styles.subtext, {color: textSecondary}]}>Pick when Nutrino should nudge you about meals and water.</Text>
+          </View>
+        </EntranceView>
 
+        <EntranceView delay={60}>
         {/* Meals */}
         <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor}]}>
           <View style={styles.settingRow}>
@@ -250,20 +254,24 @@ export default function RemindersScreen() {
           </View>
 
           {mealsEnabled && (
-            <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
-              {(['breakfast', 'lunch', 'dinner'] as MealKey[]).map((key, idx) => (
-                <React.Fragment key={key}>
-                  <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker(key)}>
-                    <Text style={[styles.timeLabel, {color: textSecondary}]}>{key.charAt(0).toUpperCase() + key.slice(1)}</Text>
-                    <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(mealTimes[key].hour, mealTimes[key].minute)}</Text>
-                  </TouchableOpacity>
-                  {idx < 2 && <View style={[styles.timeSep, {backgroundColor: borderColor}]} />}
-                </React.Fragment>
-              ))}
-            </View>
+            <EntranceView offsetY={8} duration={280}>
+              <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+                {(['breakfast', 'lunch', 'dinner'] as MealKey[]).map((key, idx) => (
+                  <React.Fragment key={key}>
+                    <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker(key)}>
+                      <Text style={[styles.timeLabel, {color: textSecondary}]}>{key.charAt(0).toUpperCase() + key.slice(1)}</Text>
+                      <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(mealTimes[key].hour, mealTimes[key].minute)}</Text>
+                    </TouchableOpacity>
+                    {idx < 2 && <View style={[styles.timeSep, {backgroundColor: borderColor}]} />}
+                  </React.Fragment>
+                ))}
+              </View>
+            </EntranceView>
           )}
         </View>
+        </EntranceView>
 
+        <EntranceView delay={120}>
         {/* Water */}
         <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, marginTop: 15}]}>
           <View style={styles.settingRow}>
@@ -285,20 +293,24 @@ export default function RemindersScreen() {
           </View>
 
           {waterEnabled && (
-            <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
-              <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_start')}>
-                <Text style={[styles.timeLabel, {color: textSecondary}]}>Start</Text>
-                <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterStart, 0)}</Text>
-              </TouchableOpacity>
-              <View style={[styles.timeSep, {backgroundColor: borderColor}]} />
-              <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_end')}>
-                <Text style={[styles.timeLabel, {color: textSecondary}]}>End</Text>
-                <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterEnd, 0)}</Text>
-              </TouchableOpacity>
-            </View>
+            <EntranceView offsetY={8} duration={280}>
+              <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+                <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_start')}>
+                  <Text style={[styles.timeLabel, {color: textSecondary}]}>Start</Text>
+                  <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterStart, 0)}</Text>
+                </TouchableOpacity>
+                <View style={[styles.timeSep, {backgroundColor: borderColor}]} />
+                <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_end')}>
+                  <Text style={[styles.timeLabel, {color: textSecondary}]}>End</Text>
+                  <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterEnd, 0)}</Text>
+                </TouchableOpacity>
+              </View>
+            </EntranceView>
           )}
         </View>
+        </EntranceView>
 
+        <EntranceView delay={180}>
         <TouchableOpacity
           style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
           onPress={sendTestNotification}
@@ -306,6 +318,7 @@ export default function RemindersScreen() {
           <Ionicons name="notifications-outline" size={16} color="#3b82f6" style={{marginRight: 10}} />
           <Text style={styles.diagnosticText}>Send a test notification</Text>
         </TouchableOpacity>
+        </EntranceView>
 
         <View style={{height: 60}}/>
       </ScrollView>

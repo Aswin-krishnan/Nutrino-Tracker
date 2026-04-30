@@ -417,7 +417,8 @@ export default function DashboardScreen() {
               <Animated.View style={[styles.streakIconWrap, { transform: [{ scale: streakDays > 0 ? flamePulse : 1 }] }]}>
                 <FontAwesome5 name="fire" size={18} color={streakDays > 0 ? tokens.brand.streak : textSecondary} solid={streakDays > 0} />
               </Animated.View>
-              <Text style={[styles.streakNumber, {color: textPrimary}]}>{streakDays}</Text>
+              <AnimatedNumber value={streakDays} style={[styles.streakNumber, {color: textPrimary}]} />
+
               <Text style={[styles.streakLabel, {color: textSecondary}]}>{streakDays === 1 ? 'day streak' : 'day streak'}</Text>
             </View>
 
@@ -460,6 +461,7 @@ export default function DashboardScreen() {
               : profile.goal === 'bulking' ? (delta > 0 ? '#10b981' : '#ef4444')
               : textSecondary);
           return (
+            <EntranceView delay={180}>
             <View style={[styles.weightCard, {backgroundColor: cardBg, borderColor}]}>
               <View style={{flex: 1}}>
                 <Text style={[styles.weightTitle, {color: textPrimary}]}>Weight</Text>
@@ -484,6 +486,7 @@ export default function DashboardScreen() {
                 })}
               </View>
             </View>
+            </EntranceView>
           );
         })()}
 
@@ -520,13 +523,16 @@ export default function DashboardScreen() {
           </View>
         </LinearGradient>
 
-        <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
-        <View style={[styles.macrosCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
-          {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, ['#f87171', '#dc2626'], '#fee2e2')}
-          {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, ['#2dd4bf', '#0d9488'], '#ccfbf1')}
-          {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, ['#facc15', '#ca8a04'], '#fef08a')}
-        </View>
+        <EntranceView delay={240}>
+          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
+          <View style={[styles.macrosCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
+            {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, ['#f87171', '#dc2626'], '#fee2e2')}
+            {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, ['#2dd4bf', '#0d9488'], '#ccfbf1')}
+            {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, ['#facc15', '#ca8a04'], '#fef08a')}
+          </View>
+        </EntranceView>
 
+         <EntranceView delay={300}>
          <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionHeader, {color: textPrimary}]}>Today's meals</Text>
           {log && log.foods.length > 0 && (
@@ -620,7 +626,8 @@ export default function DashboardScreen() {
             })
           )}
         </View>
-        
+        </EntranceView>
+
         <View style={styles.versionContainer}>
           <Text style={[styles.versionText, {color: textSecondary}]}>v{APP_VERSION}</Text>
         </View>

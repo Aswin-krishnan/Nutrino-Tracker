@@ -4,6 +4,8 @@ import { calculateProfileTargets } from '../../src/utils/calculations';
 import { saveProfile, getProfile, clearAuthState, clearAllLocalData, saveWeightEntry, getWeightHistory } from '../../src/utils/storage';
 import { WeightEntry } from '../../src/types';
 import { tokens } from '../../src/theme/tokens';
+import { EntranceView } from '../../src/components/EntranceView';
+import { AnimatedNumber } from '../../src/components/AnimatedNumber';
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
@@ -167,11 +169,14 @@ export default function ProfileScreen() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
         
-        <View style={styles.headerBlock}>
-          <Text style={[styles.header, {color: textPrimary}]}>Profile</Text>
-          <Text style={[styles.subtext, {color: textSecondary}]}>Your stats and goals. We use these to set your daily targets.</Text>
-        </View>
+        <EntranceView>
+          <View style={styles.headerBlock}>
+            <Text style={[styles.header, {color: textPrimary}]}>Profile</Text>
+            <Text style={[styles.subtext, {color: textSecondary}]}>Your stats and goals. We use these to set your daily targets.</Text>
+          </View>
+        </EntranceView>
 
+        <EntranceView delay={60}>
         <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
           
           <View style={styles.settingRow}>
@@ -259,7 +264,9 @@ export default function ProfileScreen() {
           </View>
 
         </View>
+        </EntranceView>
 
+        <EntranceView delay={120}>
         <TouchableOpacity onPress={saveConfiguration} style={{marginBottom: 25}}>
           <LinearGradient colors={['#3b82f6', '#2563eb']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
             <Text style={styles.deployBtnText}>Save profile</Text>
@@ -274,21 +281,23 @@ export default function ProfileScreen() {
             </View>
             <View style={styles.macroSplitRow}>
               <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <Text style={[styles.splitNum, {color: textPrimary}]}>{profile.macroSplit.protein}g</Text>
+                <AnimatedNumber value={profile.macroSplit.protein} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
                 <Text style={[styles.splitTag, {color: textSecondary}]}>Protein</Text>
               </View>
               <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <Text style={[styles.splitNum, {color: textPrimary}]}>{profile.macroSplit.carbs}g</Text>
+                <AnimatedNumber value={profile.macroSplit.carbs} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
                 <Text style={[styles.splitTag, {color: textSecondary}]}>Carbs</Text>
               </View>
               <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <Text style={[styles.splitNum, {color: textPrimary}]}>{profile.macroSplit.fats}g</Text>
+                <AnimatedNumber value={profile.macroSplit.fats} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
                 <Text style={[styles.splitTag, {color: textSecondary}]}>Fats</Text>
               </View>
             </View>
           </View>
         )}
+        </EntranceView>
 
+        <EntranceView delay={180}>
         {/* Weight tracking — separate from the static profile fields so users
             can quickly log today's weight without re-saving the whole profile. */}
         <View style={[styles.card, {backgroundColor: cardBg, borderColor, marginTop: 0}]}>
@@ -340,6 +349,7 @@ export default function ProfileScreen() {
             );
           })()}
         </View>
+        </EntranceView>
 
         <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>Sign out</Text>

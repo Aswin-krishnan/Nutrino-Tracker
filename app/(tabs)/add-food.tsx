@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { useFocusEffect } from 'expo-router';
+import { EntranceView } from '../../src/components/EntranceView';
 
 const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
   { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
@@ -218,11 +219,14 @@ export default function AddFoodScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
 
-          <View style={styles.headerBlock}>
-            <Text style={[styles.header, {color: textPrimary}]}>Add food</Text>
-            <Text style={[styles.subtext, {color: textSecondary}]}>Search the database, reuse recents, or create your own.</Text>
-          </View>
+          <EntranceView>
+            <View style={styles.headerBlock}>
+              <Text style={[styles.header, {color: textPrimary}]}>Add food</Text>
+              <Text style={[styles.subtext, {color: textSecondary}]}>Search the database, reuse recents, or create your own.</Text>
+            </View>
+          </EntranceView>
 
+          <EntranceView delay={60}>
           <View style={styles.tabRow}>
             <TouchableOpacity onPress={() => { setMode('search'); resetCreateForm(); }} style={[styles.tabBtn, mode === 'search' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
               <Text style={[styles.tabText, {color: mode === 'search' ? '#fff' : textSecondary}]}>SEARCH</Text>
@@ -231,7 +235,9 @@ export default function AddFoodScreen() {
               <Text style={[styles.tabText, {color: mode === 'create' ? '#fff' : textSecondary}]}>CREATE NEW</Text>
             </TouchableOpacity>
           </View>
+          </EntranceView>
 
+          <EntranceView delay={120}>
           {mode === 'search' ? (
             <View>
               {!selectedTemplate ? (
@@ -452,6 +458,7 @@ export default function AddFoodScreen() {
               )}
             </View>
           )}
+          </EntranceView>
 
           <View style={{ height: 60 }}/>
         </ScrollView>

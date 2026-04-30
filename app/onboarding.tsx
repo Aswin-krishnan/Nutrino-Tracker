@@ -8,6 +8,7 @@ import { saveProfile } from '../src/utils/storage';
 import { calculateProfileTargets } from '../src/utils/calculations';
 import { UserProfile, Gender, GoalType, ActivityLevel } from '../src/types';
 import { tokens, colorsFor } from '../src/theme/tokens';
+import { EntranceView } from '../src/components/EntranceView';
 
 /**
  * 3-step onboarding shown to first-time users (no saved profile yet).
@@ -75,7 +76,7 @@ export default function OnboardingScreen() {
           </View>
 
           {step === 0 && (
-            <View style={styles.stepBlock}>
+            <EntranceView key="step-0" duration={320} offsetY={20} style={styles.stepBlock}>
               <View style={[styles.heroIcon, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
                 <FontAwesome5 name="apple-alt" size={48} color={tokens.brand.primary} />
               </View>
@@ -89,11 +90,11 @@ export default function OnboardingScreen() {
                 <Feature icon="bullseye" title="Personalized targets" body="We calculate your daily calories and macros based on your stats and goals." c={c} />
                 <Feature icon="chart-line" title="See your progress" body="Streaks, weight trends, and a 7-day overview keep you on track." c={c} />
               </View>
-            </View>
+            </EntranceView>
           )}
 
           {step === 1 && (
-            <View style={styles.stepBlock}>
+            <EntranceView key="step-1" duration={320} offsetY={20} style={styles.stepBlock}>
               <Text style={[styles.title, {color: c.textPrimary}]}>About you</Text>
               <Text style={[styles.subtitle, {color: c.textSecondary}]}>This helps us calculate your daily targets accurately.</Text>
 
@@ -129,11 +130,11 @@ export default function OnboardingScreen() {
                   <Chip key={g} label={g.charAt(0).toUpperCase() + g.slice(1)} active={gender === g} onPress={() => setGender(g)} c={c} />
                 ))}
               </View>
-            </View>
+            </EntranceView>
           )}
 
           {step === 2 && (
-            <View style={styles.stepBlock}>
+            <EntranceView key="step-2" duration={320} offsetY={20} style={styles.stepBlock}>
               <Text style={[styles.title, {color: c.textPrimary}]}>Your goal</Text>
               <Text style={[styles.subtitle, {color: c.textSecondary}]}>We'll set your daily targets to match.</Text>
 
@@ -167,7 +168,7 @@ export default function OnboardingScreen() {
                   Sedentary = desk job, little exercise. Active = train 4–5 days/week. Very active = train daily and have a physical job.
                 </Text>
               </View>
-            </View>
+            </EntranceView>
           )}
         </ScrollView>
 

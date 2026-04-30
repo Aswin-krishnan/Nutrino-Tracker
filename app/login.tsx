@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { auth } from '../src/config/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
+import { EntranceView } from '../src/components/EntranceView';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -123,8 +124,11 @@ export default function LoginScreen() {
         style={{ flex: 1, width: '100%' }}
       >
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }} showsVerticalScrollIndicator={false}>
-          <Image source={require('../assets/icon.png')} style={styles.logo} />
-        
+          <EntranceView duration={500} offsetY={24}>
+            <Image source={require('../assets/icon.png')} style={styles.logo} />
+          </EntranceView>
+
+          <EntranceView delay={120} duration={520} offsetY={20}>
           <Animated.View style={[styles.card, { transform: [{ translateX: shakeAnim }] }]}>
             <Text style={styles.title}>Nutrino</Text>
             <Text style={styles.subtitle}>{isSignUp ? 'Create your account' : 'Welcome back'}</Text>
@@ -186,6 +190,7 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
         </Animated.View>
+        </EntranceView>
         </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
