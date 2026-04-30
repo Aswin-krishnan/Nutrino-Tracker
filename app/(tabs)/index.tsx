@@ -1,10 +1,13 @@
-import React, { useState, useCallback, useContext } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
+import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
 import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry } from '../../src/types';
 import { tokens } from '../../src/theme/tokens';
+import { EntranceView } from '../../src/components/EntranceView';
+import { AnimatedNumber } from '../../src/components/AnimatedNumber';
+import { Shimmer } from '../../src/components/Shimmer';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -220,20 +223,33 @@ export default function DashboardScreen() {
   const weekAvg = weekKcal.length > 0 ? Math.round(weekKcal.reduce((a, b) => a + b, 0) / weekKcal.length) : 0;
   const weekMax = Math.max(1, ...weekKcal);
 
+  // Streak flame pulse — only animates while the streak is active.
+  const flamePulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (streakDays > 0) {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(flamePulse, { toValue: 1.18, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(flamePulse, { toValue: 1,    duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
+    }
+  }, [streakDays]);
+
   // Skeleton loader: shown briefly on first mount before AsyncStorage read
-  // resolves. Replaces the previous "blank flash" with placeholder shapes
-  // that match the final layout — feels much faster even though it's the
-  // same data underneath.
+  // resolves. The shimmer sweep makes the placeholder feel alive instead of
+  // looking like a frozen UI.
   if (!initialLoadDone) {
-    const shimmer = isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0';
     return (
       <LinearGradient colors={bgColors} style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={[styles.skelLine, { backgroundColor: shimmer, width: '40%', height: 14, marginBottom: 24 }]} />
-          <View style={[styles.skelLine, { backgroundColor: shimmer, width: '60%', height: 36, marginBottom: 32 }]} />
-          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 160, marginBottom: 24 }]} />
-          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 90, marginBottom: 24 }]} />
-          <View style={[styles.skelBlock, { backgroundColor: shimmer, height: 200 }]} />
+          <Shimmer style={[styles.skelLine, { width: '40%', height: 14, marginBottom: 24 }]} />
+          <Shimmer style={[styles.skelLine, { width: '60%', height: 36, marginBottom: 32 }]} />
+          <Shimmer style={[styles.skelBlock, { height: 160, marginBottom: 24 }]} />
+          <Shimmer style={[styles.skelBlock, { height: 90, marginBottom: 24 }]} />
+          <Shimmer style={[styles.skelBlock, { height: 200 }]} />
         </ScrollView>
       </LinearGradient>
     );
@@ -351,40 +367,56 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         )}
 
-        <LinearGradient
-          colors={['#1e3a8a', '#2563eb', '#3b82f6']}
-          start={{x: 0, y: 0}}
-          end={{x: 1, y: 1}}
-          style={styles.heroCard}
-        >
-          <View style={styles.heroRow}>
-            <View>
-              <Text style={styles.heroTitle}>CALORIES TODAY</Text>
-              <Text style={styles.heroValue}>{consumedCal}</Text>
-              <Text style={styles.heroTarget}>of {profile.targetCalories} kcal target</Text>
-            </View>
-            <View style={styles.heroIconWrap}>
-              <FontAwesome5 name="fire" size={28} color="#fff" />
-            </View>
-          </View>
+        <EntranceView delay={60}>
+          <LinearGradient
+            colors={['#1e3a8a', '#2563eb', '#3b82f6']}
+            start={{x: 0, y: 0}}
+            end={{x: 1, y: 1}}
+            style={styles.heroCard}
+          >
+            {/* Decorative gradient orbs — give the hero a sense of depth */}
+            <LinearGradient
+              colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+              start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+              style={styles.heroOrb1}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['rgba(96,165,250,0.25)', 'rgba(96,165,250,0)']}
+              start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+              style={styles.heroOrb2}
+              pointerEvents="none"
+            />
 
-          <View style={styles.progressTrackBig}>
-            <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
-          </View>
+            <View style={styles.heroRow}>
+              <View style={{flex: 1}}>
+                <Text style={styles.heroTitle}>CALORIES TODAY</Text>
+                <AnimatedNumber value={consumedCal} style={styles.heroValue} />
+                <Text style={styles.heroTarget}>of {profile.targetCalories} kcal target</Text>
+              </View>
+              <View style={styles.heroIconWrap}>
+                <FontAwesome5 name="fire" size={28} color="#fff" />
+              </View>
+            </View>
 
-          <Text style={styles.heroRemaining}>
-            {kcalRemainingText}
-          </Text>
-        </LinearGradient>
+            <View style={styles.progressTrackBig}>
+              <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
+            </View>
+
+            <Text style={styles.heroRemaining}>
+              {kcalRemainingText}
+            </Text>
+          </LinearGradient>
+        </EntranceView>
 
         {/* 7-day mini summary — only shown when viewing today */}
         {weekKcal.length === 7 && currentDate.toDateString() === new Date().toDateString() && (
-          <View style={styles.summaryRow}>
+          <EntranceView delay={120} style={styles.summaryRow}>
             {/* Streak card */}
             <View style={[styles.streakCard, {backgroundColor: cardBg, borderColor}]}>
-              <View style={styles.streakIconWrap}>
+              <Animated.View style={[styles.streakIconWrap, { transform: [{ scale: streakDays > 0 ? flamePulse : 1 }] }]}>
                 <FontAwesome5 name="fire" size={18} color={streakDays > 0 ? tokens.brand.streak : textSecondary} solid={streakDays > 0} />
-              </View>
+              </Animated.View>
               <Text style={[styles.streakNumber, {color: textPrimary}]}>{streakDays}</Text>
               <Text style={[styles.streakLabel, {color: textSecondary}]}>{streakDays === 1 ? 'day streak' : 'day streak'}</Text>
             </View>
@@ -410,7 +442,7 @@ export default function DashboardScreen() {
                 })}
               </View>
             </View>
-          </View>
+          </EntranceView>
         )}
 
         {/* Weight trend mini card */}
@@ -676,7 +708,9 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5 },
   headerTitle: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   
-  heroCard: { borderRadius: 24, padding: 25, marginBottom: 25, shadowColor: '#2563eb', shadowOffset: { width:0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 20, elevation: 10 },
+  heroCard: { borderRadius: 24, padding: 25, marginBottom: 25, shadowColor: '#2563eb', shadowOffset: { width:0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 20, elevation: 10, overflow: 'hidden' },
+  heroOrb1: { position: 'absolute', top: -60, right: -50, width: 180, height: 180, borderRadius: 90 },
+  heroOrb2: { position: 'absolute', bottom: -80, left: -60, width: 200, height: 200, borderRadius: 100 },
   heroRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   heroTitle: { color: '#bfdbfe', fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
   heroValue: { color: '#fff', fontSize: 48, fontWeight: '900', letterSpacing: -2 },

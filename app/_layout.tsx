@@ -128,7 +128,15 @@ export default function RootLayout() {
       <DateProvider>
         <View style={{ flex: 1 }}>
           <StatusBar style="light" backgroundColor="transparent" translucent={true} />
-          <Stack screenOptions={{ headerShown: false }} />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              // Softer screen transitions — fades feel more "premium" than the
+              // default platform pop-in, especially for the login → tabs hop.
+              animation: 'fade',
+              animationDuration: 220,
+            }}
+          />
           
           {showAnimatedSplash && (
             <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
