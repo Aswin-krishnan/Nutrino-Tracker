@@ -1,0 +1,570 @@
+import React, { useState, useCallback, useContext } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog } from '../../src/utils/storage';
+import { getLocalDateString } from '../../src/utils/date';
+import { UserProfile, DailyLog, FoodItem } from '../../src/types';
+import { FontAwesome5 } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { ThemeContext } from '../../src/context/ThemeContext';
+import { useDate } from '../../src/context/DateContext';
+import { Ionicons } from '@expo/vector-icons';
+
+const { width } = Dimensions.get('window');
+
+export default function DashboardScreen() {
+  const { theme } = useContext(ThemeContext);
+  const isDark = theme === 'dark';
+
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [log, setLog] = useState<DailyLog | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [water, setWater] = useState(0);
+  
+  const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
+  const [showPicker, setShowPicker] = useState(false);
+
+  const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
+  const [tempQuantity, setTempQuantity] = useState('');
+
+  // Bulk Selection
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedFoodIds, setSelectedFoodIds] = useState<string[]>([]);
+
+  // Theme configuration
+  const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f8fafc', '#f1f5f9', '#e2e8f0']) as readonly [string, string, ...string[]];
+  const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#ffffff';
+  const textPrimary = isDark ? '#f8fafc' : '#1e293b';
+  const textSecondary = isDark ? '#94a3b8' : '#64748b';
+  const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#cbd5e1';
+  
+  const getGreeting = () => {
+    const hours = new Date().getHours();
+    if (hours < 12) return 'Good morning';
+    if (hours < 17) return 'Good afternoon';
+    return 'Good evening';
+  };
+
+  const loadData = async () => {
+    try {
+      const prof = await getProfile();
+      setProfile(prof);
+
+      const dateStr = getLocalDateString(currentDate);
+      const daily = await getDailyLog(dateStr);
+      setLog(daily);
+      if (daily && daily.waterIntake !== undefined) {
+        setWater(daily.waterIntake);
+      } else {
+        setWater(0);
+      }
+    } catch (e: any) {
+      console.error('CRITICAL: loadData failed', e);
+      Alert.alert('Sync Error', 'We couldn\'t refresh your daily log. Please pull down to try again.');
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [currentDate])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  };
+
+  const forceSync = async () => {
+    try {
+      setRefreshing(true);
+      await loadData(); // The loadData function already fallbacks to cloud
+      Alert.alert('Cloud Sync', 'Your latest data has been pulled from the server.');
+    } catch (e) {
+      Alert.alert('Sync failed', 'Check your internet connection.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const onDateChange = (event: any, selectedDate?: Date) => {
+    setShowPicker(false);
+    if (selectedDate) {
+      setCurrentDate(selectedDate);
+    }
+  };
+
+  const handleAddWater = async () => {
+    try {
+      const dateStr = getLocalDateString(currentDate);
+      await addWaterToLog(dateStr, 1);
+      loadData(); // Auto-refresh
+    } catch (e: any) {
+      Alert.alert('Hydration Log', 'There was an issue saving your water intake. Please try again.');
+    }
+  };
+
+  const handleRemoveWater = async () => {
+    try {
+      if (water <= 0) return;
+      const dateStr = getLocalDateString(currentDate);
+      await addWaterToLog(dateStr, -1);
+      loadData(); // Auto-refresh
+    } catch (e: any) {
+      Alert.alert('Hydration Log', 'Unable to remove water entry. Please try again.');
+    }
+  };
+
+  const saveFoodEdits = async () => {
+    if (!editingFood) return;
+    const dateStr = getLocalDateString(currentDate);
+    await updateFoodInLog(dateStr, editingFood);
+    setEditingFood(null);
+    loadData();
+    Alert.alert('Saved', 'Your meal has been updated.');
+  };
+
+  const deleteFood = async () => {
+    if (!editingFood) return;
+    Alert.alert("Delete Meal", "Are you sure you want to remove this from your log?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: async () => {
+          const dateStr = getLocalDateString(currentDate);
+          await removeFoodFromLog(dateStr, editingFood.id);
+          setEditingFood(null);
+          loadData();
+        } 
+      }
+    ]);
+  };
+
+  const toggleSelection = (id: string) => {
+    setSelectedFoodIds(prev => 
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedFoodIds.length === 0) return;
+    Alert.alert("Bulk Delete", `Are you sure you want to remove ${selectedFoodIds.length} items?`, [
+       { text: "Cancel", style: "cancel" },
+       { text: "Delete All", style: "destructive", onPress: async () => {
+           const dateStr = getLocalDateString(currentDate);
+           await removeMultipleFoodsFromLog(dateStr, selectedFoodIds);
+           setSelectedFoodIds([]);
+           setIsSelectionMode(false);
+           loadData();
+       }}
+    ]);
+  };
+
+  if (!profile) {
+    return (
+      <View style={[styles.center, {backgroundColor: isDark ? '#050811' : '#f8fafc'}]}>
+        <FontAwesome5 name="clipboard-list" size={60} color="#94a3b8" style={{marginBottom: 20}} />
+        <Text style={[styles.emptyText, {color: textPrimary}]}>Welcome to Nutrino Tracker!</Text>
+        <Text style={[styles.subText, {color: textSecondary}]}>Configure your physical profile and goals on the Profile tab to see your dashboard.</Text>
+      </View>
+    );
+  }
+
+  const consumedCal = log?.totalCalories || 0;
+  const calPercent = Math.min((consumedCal / profile.targetCalories) * 100, 100);
+
+  const targetWater = profile.waterGoal || 8;
+  const waterAchieved = water >= targetWater;
+
+  const kcalDiff = profile.targetCalories - consumedCal;
+  const kcalRemainingText = kcalDiff >= 0 
+    ? `${kcalDiff} kcal remaining today` 
+    : `Over target by ${Math.abs(kcalDiff)} kcal`;
+
+  let projectedKcal = 0;
+  let projectedPro = 0;
+  let projectedCarb = 0;
+  let projectedFat = 0;
+  
+  if (editingFood) {
+    const rawQ = parseFloat(tempQuantity) || 0;
+    const validOrigQ = editingFood.quantity > 0 ? editingFood.quantity : 1;
+    const ratio = rawQ / validOrigQ;
+    projectedKcal = Math.round(editingFood.calories * ratio);
+    projectedPro = Math.round(editingFood.protein * ratio);
+    projectedCarb = Math.round(editingFood.carbs * ratio);
+    projectedFat = Math.round(editingFood.fats * ratio);
+  }
+
+  const renderProgressBar = (label: string, consumed: number, target: number, gradientColors: readonly [string, string, ...string[]], bgColorLocal: string) => {
+    const safeTarget = target > 0 ? target : 1;
+    const widthPercent = Math.min((consumed / safeTarget) * 100, 100);
+    return (
+      <View style={styles.progressBlock} key={label}>
+        <View style={styles.progressLabelRow}>
+          <Text style={[styles.progressLabel, {color: textPrimary}]}>{label}</Text>
+          <Text style={[styles.progressValue, {color: textSecondary}]}>{consumed} / {target}g</Text>
+        </View>
+        <View style={[styles.progressTrack, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : bgColorLocal }]}>
+          <LinearGradient
+            colors={gradientColors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.progressFill, { width: `${widthPercent}%` }]}
+          />
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <LinearGradient colors={bgColors} style={styles.container}>
+      {showPicker && (
+        <DateTimePicker
+          value={currentDate}
+          mode="date"
+          display="default"
+          onChange={onDateChange}
+        />
+      )}
+
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" />}
+      >
+        <View style={[styles.dateSelectorRow, {backgroundColor: cardBg, borderColor: borderColor}]}>
+          <Text style={[styles.greeting, {color: textSecondary}]}>DATE</Text>
+          <TouchableOpacity onPress={() => setShowPicker(true)} style={styles.dateCenter}>
+            <FontAwesome5 name="calendar-alt" size={16} color="#3b82f6" style={{marginRight: 10}}/>
+            <Text style={[styles.dateTitle, {color: textPrimary}]}>
+              {currentDate.toDateString() === new Date().toDateString() ? 'Today' : currentDate.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'})}
+            </Text>
+            <FontAwesome5 name="chevron-down" size={12} color="#94a3b8" style={{marginLeft: 10}}/>
+          </TouchableOpacity>
+          
+          {currentDate.toDateString() !== new Date().toDateString() && (
+            <TouchableOpacity 
+              onPress={() => {
+                setCurrentDate(new Date());
+                loadData();
+              }}
+              style={styles.todayResetBtn}
+            >
+              <Text style={styles.todayResetText}>TODAY</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity onPress={forceSync} style={{marginLeft: 10, padding: 5}}>
+            <Ionicons name="cloud-download-outline" size={20} color="#3b82f6" />
+          </TouchableOpacity>
+        </View>
+        
+        <View style={styles.headerBlock}>
+          <Text style={[styles.greeting, {color: textSecondary}]}>{getGreeting()},</Text>
+          <Text style={[styles.headerTitle, {color: textPrimary}]}>{profile.name || 'Champion'}!</Text>
+        </View>
+
+        <LinearGradient
+          colors={['#1e3a8a', '#2563eb', '#3b82f6']}
+          start={{x: 0, y: 0}}
+          end={{x: 1, y: 1}}
+          style={styles.heroCard}
+        >
+          <View style={styles.heroRow}>
+            <View>
+              <Text style={styles.heroTitle}>KCAL CONSUMED</Text>
+              <Text style={styles.heroValue}>{consumedCal}</Text>
+              <Text style={styles.heroTarget}>/ {profile.targetCalories} TARGET</Text>
+            </View>
+            <View style={styles.heroIconWrap}>
+              <FontAwesome5 name="fire" size={28} color="#fff" />
+            </View>
+          </View>
+          
+          <View style={styles.progressTrackBig}>
+            <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
+          </View>
+          
+          <Text style={styles.heroRemaining}>
+            {kcalRemainingText}
+          </Text>
+        </LinearGradient>
+
+        <LinearGradient 
+           colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
+           start={{x:0, y:0}} end={{x:1, y:1}}
+           style={[styles.waterQuickCard, {borderColor: waterAchieved ? 'transparent' : borderColor}]}
+        >
+          <View style={styles.waterInfo}>
+             <View style={[styles.waterIconContainer, waterAchieved ? {backgroundColor: 'rgba(255,255,255,0.3)'} : {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#ebf8ff'}]}>
+               <FontAwesome5 name="tint" size={20} color={waterAchieved ? "#fff" : "#3b82f6"} />
+             </View>
+             <View>
+               <Text style={[styles.waterCardTitle, {color: waterAchieved ? '#fff' : textPrimary}]}>Daily Water</Text>
+               <Text style={[styles.waterCardSub, {color: waterAchieved ? '#ccfbf1' : textSecondary}]}>{water} / {targetWater} glasses</Text>
+             </View>
+          </View>
+          
+          <View style={{alignItems: 'flex-end', justifyContent: 'center'}}>
+             {waterAchieved && (
+                <View style={styles.goalAchievedBadge}>
+                  <FontAwesome5 name="star" size={12} color="#fef08a" solid/>
+                  <Text style={styles.goalAchievedText}>Goal Met!</Text>
+                </View>
+             )}
+             <View style={styles.waterActionRow}>
+               <TouchableOpacity style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
+                 <FontAwesome5 name="minus" size={14} color={waterAchieved ? "#fff" : textSecondary}/>
+               </TouchableOpacity>
+               <TouchableOpacity style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
+                 <FontAwesome5 name="plus" size={14} color={waterAchieved ? "#0f766e" : "#fff"}/>
+               </TouchableOpacity>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
+        <View style={[styles.macrosCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
+          {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, ['#f87171', '#dc2626'], '#fee2e2')}
+          {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, ['#2dd4bf', '#0d9488'], '#ccfbf1')}
+          {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, ['#facc15', '#ca8a04'], '#fef08a')}
+        </View>
+
+         <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Meal Timeline</Text>
+          {log && log.foods.length > 0 && (
+            <TouchableOpacity 
+              onPress={() => {
+                if (isSelectionMode) {
+                  setIsSelectionMode(false);
+                  setSelectedFoodIds([]);
+                } else {
+                  setIsSelectionMode(true);
+                }
+              }}
+              style={[styles.selectBtn, isSelectionMode && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#eff6ff' }]}
+            >
+              <Text style={[styles.selectBtnText, { color: '#3b82f6' }]}>
+                {isSelectionMode ? 'Cancel' : 'Select'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={[styles.logCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
+          {isSelectionMode && selectedFoodIds.length > 0 && (
+            <TouchableOpacity onPress={handleBulkDelete} style={styles.bulkDeleteBar}>
+               <FontAwesome5 name="trash-alt" size={12} color="#fff" style={{marginRight: 8}}/>
+               <Text style={styles.bulkDeleteText}>Delete Selected ({selectedFoodIds.length})</Text>
+            </TouchableOpacity>
+          )}
+
+          {(!log || log.foods.length === 0) ? (
+            <View style={styles.emptyLogContainer}>
+              <FontAwesome5 name="utensils" size={24} color={textSecondary} style={{marginBottom: 10}}/>
+              <Text style={[styles.emptyLog, {color: textSecondary}]}>No meals logged securely yet.</Text>
+            </View>
+          ) : (
+            log.foods.map((food: FoodItem, idx: number) => {
+              const isSelected = selectedFoodIds.includes(food.id);
+              return (
+                <TouchableOpacity 
+                  key={idx} 
+                  onLongPress={() => {
+                    if (!isSelectionMode) {
+                      setIsSelectionMode(true);
+                      setSelectedFoodIds([food.id]);
+                    }
+                  }}
+                  onPress={() => { 
+                    if (isSelectionMode) {
+                      toggleSelection(food.id);
+                    } else {
+                      setEditingFood(food); 
+                      setTempQuantity(food.quantity.toString()); 
+                    }
+                  }} 
+                  style={[
+                    styles.foodItem, 
+                    {borderBottomColor: borderColor}, 
+                    idx === log.foods.length - 1 && styles.foodItemLast,
+                    isSelected && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff' }
+                  ]}
+                >
+                  {isSelectionMode && (
+                    <View style={styles.checkboxContainer}>
+                       <Ionicons 
+                        name={isSelected ? "checkbox" : "square-outline"} 
+                        size={22} 
+                        color={isSelected ? "#3b82f6" : textSecondary} 
+                       />
+                    </View>
+                  )}
+                  <View style={styles.foodInfo}>
+                    <Text style={[styles.foodName, {color: textPrimary}]}>{food.name}</Text>
+                    <Text style={[styles.foodDetail, {color: textSecondary}]}>{food.quantity}{food.quantityUnit}  •  {food.protein}g P  •  {food.carbs}g C  •  {food.fats}g F</Text>
+                  </View>
+                  <View style={[styles.foodKcalWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#f8fafc'}]}>
+                    <Text style={styles.foodKcal}>{food.calories}</Text>
+                    <Text style={styles.foodKcalTag}>kcal</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </View>
+        
+        <View style={styles.versionContainer}>
+          <Text style={[styles.versionText, {color: textSecondary}]}>v1.3.5 • RESCUE MODE</Text>
+        </View>
+        <View style={{height: 60}}/>
+      </ScrollView>
+
+      {/* Editing Modal */}
+      {editingFood && (
+          <Modal transparent animationType="fade">
+            <View style={styles.modalBackdrop}>
+              <View style={[styles.modalBox, {backgroundColor: isDark ? '#0f172a' : '#fff', borderWidth: 1, borderColor: borderColor}]}>
+                <Text style={[styles.modalTitle, {color: textPrimary}]}>Scale Logged Meal</Text>
+                
+                <Text style={[styles.labelDark, {color: textSecondary}]}>Food Name</Text>
+                <TextInput style={[styles.inputLight, {backgroundColor: isDark ? '#1e293b' : '#f8fafc', color: textPrimary, borderColor}]} value={editingFood.name} onChangeText={(val) => setEditingFood({...editingFood, name: val})} />
+                
+                <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: isDark?'rgba(59, 130, 246, 0.2)':'#eff6ff', padding: 15, borderRadius: 16, marginBottom: 15}}>
+                   <Text style={{flex: 1, fontSize: 14, fontWeight: '800', color: isDark? '#93c5fd' : '#1e3a8a'}}>BASE QUANTITY ({editingFood.quantityUnit}):</Text>
+                   <TextInput style={{backgroundColor: '#fff', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 10, fontSize: 18, fontWeight: '900', color: '#1e293b', width: 80, textAlign: 'center'}} keyboardType="numeric" value={tempQuantity} onChangeText={setTempQuantity} />
+                </View>
+                
+                <View style={styles.macroRow}>
+                  <View style={styles.macroCol}>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>KCAL</Text>
+                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedKcal}</Text>
+                  </View>
+                  <View style={styles.macroCol}>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>PRO (g)</Text>
+                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedPro}</Text>
+                  </View>
+                </View>
+                <View style={styles.macroRow}>
+                  <View style={styles.macroCol}>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>CARB (g)</Text>
+                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedCarb}</Text>
+                  </View>
+                  <View style={styles.macroCol}>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>FAT (g)</Text>
+                    <Text style={[styles.lockedValue, {color: textPrimary}]}>{projectedFat}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.modalActionRow}>
+                  <TouchableOpacity onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
+                    <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete Log</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => {
+                     setEditingFood({
+                       ...editingFood,
+                       quantity: parseFloat(tempQuantity) || 0,
+                       calories: projectedKcal,
+                       protein: projectedPro,
+                       carbs: projectedCarb,
+                       fats: projectedFat
+                     });
+                     setTimeout(saveFoodEdits, 100);
+                  }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
+                    <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save Scale</Text>
+                  </TouchableOpacity>
+                </View>
+                
+                <TouchableOpacity onPress={() => setEditingFood(null)} style={styles.modalCloseBtn}>
+                   <Text style={styles.modalCloseText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </Modal>
+      )}
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  scrollContent: { padding: 20 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
+  emptyText: { fontSize: 24, fontWeight: '800', textAlign: 'center', marginBottom: 10 },
+  subText: { fontSize: 16, textAlign: 'center', lineHeight: 24 },
+  
+  dateSelectorRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 24, paddingVertical: 14, paddingHorizontal: 20, marginBottom: 20, shadowColor: '#000', shadowOffset: { width:0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 4, borderWidth: 1 },
+  dateCenter: { flexDirection: 'row', alignItems: 'center', flex: 1, marginLeft: 15 },
+  dateTitle: { fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
+  todayResetBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  todayResetText: { color: '#fff', fontSize: 10, fontWeight: '900' },
+
+  headerBlock: { marginTop: 5, marginBottom: 20 },
+  greeting: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5 },
+  headerTitle: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
+  
+  heroCard: { borderRadius: 24, padding: 25, marginBottom: 25, shadowColor: '#2563eb', shadowOffset: { width:0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 20, elevation: 10 },
+  heroRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
+  heroTitle: { color: '#bfdbfe', fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
+  heroValue: { color: '#fff', fontSize: 48, fontWeight: '900', letterSpacing: -2 },
+  heroTarget: { color: '#dbeafe', fontSize: 15, fontWeight: '600' },
+  heroIconWrap: { backgroundColor: 'rgba(255,255,255,0.2)', padding: 14, borderRadius: 20 },
+  progressTrackBig: { height: 10, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 5, overflow: 'hidden', marginBottom: 15 },
+  progressFillBig: { height: '100%', backgroundColor: '#fff', borderRadius: 5 },
+  heroRemaining: { color: '#eff6ff', fontSize: 15, fontWeight: '500' },
+  
+  waterQuickCard: { borderRadius: 24, padding: 20, marginBottom: 25, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', shadowColor: '#000', shadowOffset: { width:0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
+  waterInfo: { flexDirection: 'row', alignItems: 'center' },
+  waterIconContainer: { padding: 12, borderRadius: 16, marginRight: 15 },
+  waterCardTitle: { fontSize: 16, fontWeight: '800' },
+  waterCardSub: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  waterActionRow: { flexDirection: 'row', gap: 10 },
+  waterBtnIcon: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
+  goalAchievedBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.2)', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, marginBottom: 8 },
+  goalAchievedText: { color: '#fff', fontWeight: '800', marginLeft: 6, fontSize: 11, textTransform: 'uppercase' },
+
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15, paddingRight: 5 },
+  sectionHeader: { fontSize: 20, fontWeight: '900', marginLeft: 5, letterSpacing: -0.5 },
+  selectBtn: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 10 },
+  selectBtnText: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase' },
+  
+  bulkDeleteBar: { backgroundColor: '#ef4444', padding: 12, borderRadius: 12, marginBottom: 15, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  bulkDeleteText: { color: '#fff', fontSize: 13, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
+  checkboxContainer: { marginRight: 15, justifyContent: 'center' },
+  macrosCard: { borderRadius: 24, padding: 20, marginBottom: 25, shadowColor: '#000', shadowOffset: { width:0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
+  progressBlock: { marginBottom: 20 },
+  progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  progressLabel: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
+  progressValue: { fontSize: 14, fontWeight: '700' },
+  progressTrack: { height: 14, borderRadius: 7, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 7 },
+  
+  logCard: { borderRadius: 24, padding: 20, shadowColor: '#000', shadowOffset: { width:0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
+  emptyLogContainer: { alignItems: 'center', paddingVertical: 25 },
+  emptyLog: { fontWeight: '600', fontSize: 15 },
+  foodItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, paddingVertical: 18 },
+  foodItemLast: { borderBottomWidth: 0, paddingBottom: 0 },
+  foodInfo: { flex: 1 },
+  foodName: { fontSize: 16, fontWeight: '800', marginBottom: 6 },
+  foodDetail: { fontSize: 13, fontWeight: '600' },
+  foodKcalWrap: { alignItems: 'flex-end', marginLeft: 15, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
+  foodKcal: { fontSize: 18, fontWeight: '900', color: '#3b82f6' },
+  foodKcalTag: { fontSize: 10, fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', marginTop: 2 },
+
+  // Modal styles
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalBox: { borderRadius: 24, padding: 25, width: '100%', shadowColor: '#000', shadowOffset: {height: 10, width: 0}, shadowOpacity: 0.3, shadowRadius: 20, elevation: 10 },
+  modalTitle: { fontSize: 24, fontWeight: '900', marginBottom: 20, letterSpacing: -0.5 },
+  labelDark: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', marginBottom: 6, letterSpacing: 1 },
+  inputLight: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, fontSize: 16, fontWeight: '700', marginBottom: 15 },
+  macroRow: { flexDirection: 'row', gap: 15 },
+  macroCol: { flex: 1 },
+  lockedValue: { fontSize: 24, fontWeight: '900', marginTop: 10 },
+  modalActionRow: { flexDirection: 'row', gap: 15, marginTop: 10 },
+  modalBtn: { flex: 1, paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
+  modalBtnText: { fontWeight: '800', fontSize: 15 },
+  modalCloseBtn: { marginTop: 20, alignItems: 'center' },
+  modalCloseText: { color: '#94a3b8', fontWeight: '700', fontSize: 14 },
+  versionContainer: { paddingVertical: 10, alignItems: 'center', opacity: 0.5 },
+  versionText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 }
+});

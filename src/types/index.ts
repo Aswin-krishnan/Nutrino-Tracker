@@ -3,6 +3,7 @@ export type Gender = 'male' | 'female';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'very_active';
 
 export interface UserProfile {
+  name: string;
   weight: number; // in kg
   height: number; // in cm
   age: number;
@@ -15,6 +16,7 @@ export interface UserProfile {
     carbs: number; // in grams
     fats: number; // in grams
   };
+  waterGoal?: number; // target glasses
 }
 
 export interface FoodItem {
@@ -35,4 +37,17 @@ export interface DailyLog {
   totalProtein: number;
   totalCarbs: number;
   totalFats: number;
+  waterIntake?: number; // in glasses (e.g. 250ml)
+}
+
+export interface CustomFoodTemplate {
+  id: string;
+  name: string;
+  baseQuantity: number; // The reference quantity
+  baseUnit: string; // "grams", "piece", "ml", "nos"
+  baseCalories: number;
+  baseProtein: number;
+  baseCarbs: number;
+  baseFats: number;
+  gramsPerPiece?: number; // Optional weight in grams for 1 "piece"
 }

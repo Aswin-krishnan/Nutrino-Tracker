@@ -1,14 +1,51 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { UserProfile, DailyLog, FoodItem } from '../types';
+import { UserProfile, DailyLog, FoodItem, CustomFoodTemplate } from '../types';
+import { db, auth } from '../config/firebase';
+import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 
 const PROFILE_KEY = '@nutrino_profile';
 const LOGS_KEY = '@nutrino_logs_'; // appended with date string YYYY-MM-DD
+const AUTH_KEY = '@nutrino_auth';
+const CUSTOM_FOODS_KEY = '@nutrino_custom_foods';
+const SETTINGS_KEY = '@nutrino_settings';
+
+// Auth State
+export const saveAuthState = async (email: string): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(AUTH_KEY, email);
+  } catch (e) {
+    console.error('Failed to save auth state', e);
+  }
+};
+
+export const getAuthState = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(AUTH_KEY);
+  } catch (e) {
+    console.error('Failed to fetch auth state', e);
+    return null;
+  }
+};
+
+export const clearAuthState = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(AUTH_KEY);
+  } catch (e) {
+    console.error('Failed to clear auth state', e);
+  }
+};
 
 // Profile Data
 export const saveProfile = async (profile: UserProfile): Promise<void> => {
   try {
     const jsonValue = JSON.stringify(profile);
     await AsyncStorage.setItem(PROFILE_KEY, jsonValue);
+
+    // Cloud Sync (Non-blocking)
+    if (auth.currentUser) {
+      setDoc(doc(db, 'users', auth.currentUser.uid, 'data', 'profile'), profile, { merge: true })
+        .catch(err => console.error('Cloud Profile Sync failed', err));
+    }
   } catch (e) {
     console.error('Failed to save profile', e);
   }
@@ -16,8 +53,20 @@ export const saveProfile = async (profile: UserProfile): Promise<void> => {
 
 export const getProfile = async (): Promise<UserProfile | null> => {
   try {
+    // Attempt local load for zero-latency performance
     const jsonValue = await AsyncStorage.getItem(PROFILE_KEY);
-    return jsonValue != null ? JSON.parse(jsonValue) : null;
+    if (jsonValue) return JSON.parse(jsonValue);
+
+    // Fallback to Cloud fetch for cross-device synchronization
+    if (auth.currentUser) {
+      const snap = await getDoc(doc(db, 'users', auth.currentUser.uid, 'data', 'profile'));
+      if (snap.exists()) {
+        const cloudProfile = snap.data() as UserProfile;
+        await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(cloudProfile));
+        return cloudProfile;
+      }
+    }
+    return null;
   } catch (e) {
     console.error('Failed to fetch profile', e);
     return null;
@@ -29,6 +78,12 @@ export const saveDailyLog = async (date: string, log: DailyLog): Promise<void> =
   try {
     const jsonValue = JSON.stringify(log);
     await AsyncStorage.setItem(`${LOGS_KEY}${date}`, jsonValue);
+
+    // Cloud Sync (Non-blocking)
+    if (auth.currentUser) {
+      setDoc(doc(db, 'users', auth.currentUser.uid, 'logs', date), log, { merge: true })
+        .catch(err => console.error('Cloud Log Sync failed', err));
+    }
   } catch (e) {
     console.error('Failed to save daily log', e);
   }
@@ -37,7 +92,17 @@ export const saveDailyLog = async (date: string, log: DailyLog): Promise<void> =
 export const getDailyLog = async (date: string): Promise<DailyLog | null> => {
   try {
     const jsonValue = await AsyncStorage.getItem(`${LOGS_KEY}${date}`);
-    return jsonValue != null ? JSON.parse(jsonValue) : null;
+    if (jsonValue) return JSON.parse(jsonValue);
+
+    if (auth.currentUser) {
+      const snap = await getDoc(doc(db, 'users', auth.currentUser.uid, 'logs', date));
+      if (snap.exists()) {
+        const cloudLog = snap.data() as DailyLog;
+        await AsyncStorage.setItem(`${LOGS_KEY}${date}`, JSON.stringify(cloudLog));
+        return cloudLog;
+      }
+    }
+    return null;
   } catch (e) {
     console.error('Failed to fetch daily log', e);
     return null;
@@ -64,4 +129,142 @@ export const addFoodToLog = async (date: string, food: FoodItem): Promise<void> 
   log.totalFats += food.fats;
 
   await saveDailyLog(date, log);
+};
+
+export const addWaterToLog = async (date: string, amount: number = 1): Promise<void> => {
+  let log = await getDailyLog(date);
+  if (!log) {
+    log = {
+      date,
+      foods: [],
+      totalCalories: 0,
+      totalProtein: 0,
+      totalCarbs: 0,
+      totalFats: 0,
+      waterIntake: 0,
+    };
+  }
+
+  try {
+    log.waterIntake = Math.max(0, (log.waterIntake || 0) + amount);
+    await saveDailyLog(date, log);
+  } catch (e: any) {
+    console.error('CRITICAL: addWaterToLog failed', e);
+    throw e;
+  }
+};
+
+export const updateFoodInLog = async (date: string, updatedFood: FoodItem): Promise<void> => {
+  let log = await getDailyLog(date);
+  if (!log) return;
+  const index = log.foods.findIndex(f => f.id === updatedFood.id);
+  if (index !== -1) {
+    log.foods[index] = updatedFood;
+    log.totalCalories = log.foods.reduce((acc, f) => acc + f.calories, 0);
+    log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
+    log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
+    log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
+    await saveDailyLog(date, log);
+  }
+};
+
+export const removeFoodFromLog = async (date: string, foodId: string): Promise<void> => {
+  let log = await getDailyLog(date);
+  if (!log) return;
+  log.foods = log.foods.filter(f => f.id !== foodId);
+  log.totalCalories = log.foods.reduce((acc, f) => acc + f.calories, 0);
+  log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
+  log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
+  log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
+  await saveDailyLog(date, log);
+};
+
+export const removeMultipleFoodsFromLog = async (date: string, foodIds: string[]): Promise<void> => {
+  let log = await getDailyLog(date);
+  if (!log) return;
+  
+  log.foods = log.foods.filter(f => !foodIds.includes(f.id));
+  log.totalCalories = log.foods.reduce((acc, f) => acc + f.calories, 0);
+  log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
+  log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
+  log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
+  
+  await saveDailyLog(date, log);
+};
+
+// Settings
+export const saveSettings = async (settings: any): Promise<void> => {
+  try {
+    const jsonValue = JSON.stringify(settings);
+    await AsyncStorage.setItem(SETTINGS_KEY, jsonValue);
+  } catch (e) {
+    console.error('Failed to save settings', e);
+  }
+};
+
+export const getSettings = async (): Promise<any> => {
+  try {
+    const jsonValue = await AsyncStorage.getItem(SETTINGS_KEY);
+    return jsonValue ? JSON.parse(jsonValue) : {};
+  } catch (e) {
+    console.error('Failed to fetch settings', e);
+    return {};
+  }
+};
+
+// Custom Foods
+export const getCustomFoodTemplates = async (): Promise<CustomFoodTemplate[]> => {
+  try {
+    const jsonValue = await AsyncStorage.getItem(CUSTOM_FOODS_KEY);
+    if (jsonValue) return JSON.parse(jsonValue);
+
+    if (auth.currentUser) {
+      const snap = await getDocs(collection(db, 'users', auth.currentUser.uid, 'custom_foods'));
+      if (!snap.empty) {
+        const cloudFoods = snap.docs.map(doc => doc.data() as CustomFoodTemplate);
+        await AsyncStorage.setItem(CUSTOM_FOODS_KEY, JSON.stringify(cloudFoods));
+        return cloudFoods;
+      }
+    }
+    return [];
+  } catch (e) {
+    console.error('Failed to fetch custom foods', e);
+    return [];
+  }
+};
+
+export const saveCustomFoodTemplate = async (template: CustomFoodTemplate): Promise<void> => {
+  try {
+    const currentList = await getCustomFoodTemplates();
+    const existingIndex = currentList.findIndex(f => f.id === template.id);
+    
+    if (existingIndex >= 0) {
+      currentList[existingIndex] = template;
+    } else {
+      currentList.push(template);
+    }
+    
+    await AsyncStorage.setItem(CUSTOM_FOODS_KEY, JSON.stringify(currentList));
+
+    if (auth.currentUser) {
+      setDoc(doc(db, 'users', auth.currentUser.uid, 'custom_foods', template.id), template, { merge: true })
+        .catch(err => console.error('Cloud Template Sync failed', err));
+    }
+  } catch (e) {
+    console.error('Failed to save custom food template', e);
+  }
+};
+
+export const deleteCustomFoodTemplate = async (templateId: string): Promise<void> => {
+  try {
+    const currentList = await getCustomFoodTemplates();
+    const updatedist = currentList.filter(f => f.id !== templateId);
+    await AsyncStorage.setItem(CUSTOM_FOODS_KEY, JSON.stringify(updatedist));
+
+    if (auth.currentUser) {
+      await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'custom_foods', templateId));
+    }
+  } catch (e) {
+    console.error('Failed to delete custom food template', e);
+  }
 };
