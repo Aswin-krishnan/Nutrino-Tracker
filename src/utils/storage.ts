@@ -8,6 +8,43 @@ const LOGS_KEY = '@nutrino_logs_'; // appended with date string YYYY-MM-DD
 const AUTH_KEY = '@nutrino_auth';
 const CUSTOM_FOODS_KEY = '@nutrino_custom_foods';
 const SETTINGS_KEY = '@nutrino_settings';
+const SYNC_STATUS_KEY = '@nutrino_sync_status';
+
+/**
+ * Sync status surfaced on the dashboard so cloud failures aren't silent.
+ * `lastErrorAt` is an ISO timestamp; `lastErrorMessage` is human-readable.
+ */
+export interface SyncStatus {
+  ok: boolean;
+  lastErrorAt?: string;
+  lastErrorMessage?: string;
+}
+
+const recordSyncSuccess = async () => {
+  try {
+    await AsyncStorage.setItem(SYNC_STATUS_KEY, JSON.stringify({ ok: true } as SyncStatus));
+  } catch {}
+};
+
+const recordSyncFailure = async (err: any) => {
+  try {
+    const status: SyncStatus = {
+      ok: false,
+      lastErrorAt: new Date().toISOString(),
+      lastErrorMessage: (err?.message as string) || 'Unknown sync error',
+    };
+    await AsyncStorage.setItem(SYNC_STATUS_KEY, JSON.stringify(status));
+  } catch {}
+};
+
+export const getSyncStatus = async (): Promise<SyncStatus> => {
+  try {
+    const v = await AsyncStorage.getItem(SYNC_STATUS_KEY);
+    return v ? (JSON.parse(v) as SyncStatus) : { ok: true };
+  } catch {
+    return { ok: true };
+  }
+};
 
 // Auth State
 export const saveAuthState = async (email: string): Promise<void> => {
@@ -35,6 +72,25 @@ export const clearAuthState = async (): Promise<void> => {
   }
 };
 
+/**
+ * Wipe all locally cached Nutrino data. Use on sign-out so the next user on
+ * this device doesn't see the previous user's profile, daily logs, custom
+ * foods, or settings until cloud sync overwrites them.
+ *
+ * Removes every AsyncStorage key starting with `@nutrino_`.
+ */
+export const clearAllLocalData = async (): Promise<void> => {
+  try {
+    const allKeys = await AsyncStorage.getAllKeys();
+    const nutrinoKeys = allKeys.filter(k => k.startsWith('@nutrino_'));
+    if (nutrinoKeys.length > 0) {
+      await AsyncStorage.multiRemove(nutrinoKeys);
+    }
+  } catch (e) {
+    console.error('Failed to clear local data', e);
+  }
+};
+
 // Profile Data
 export const saveProfile = async (profile: UserProfile): Promise<void> => {
   try {
@@ -44,7 +100,8 @@ export const saveProfile = async (profile: UserProfile): Promise<void> => {
     // Cloud Sync (Non-blocking)
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'data', 'profile'), profile, { merge: true })
-        .catch(err => console.error('Cloud Profile Sync failed', err));
+        .then(recordSyncSuccess)
+        .catch(err => { console.error('Cloud Profile Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
     console.error('Failed to save profile', e);
@@ -82,7 +139,8 @@ export const saveDailyLog = async (date: string, log: DailyLog): Promise<void> =
     // Cloud Sync (Non-blocking)
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'logs', date), log, { merge: true })
-        .catch(err => console.error('Cloud Log Sync failed', err));
+        .then(recordSyncSuccess)
+        .catch(err => { console.error('Cloud Log Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
     console.error('Failed to save daily log', e);
@@ -248,7 +306,8 @@ export const saveCustomFoodTemplate = async (template: CustomFoodTemplate): Prom
 
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'custom_foods', template.id), template, { merge: true })
-        .catch(err => console.error('Cloud Template Sync failed', err));
+        .then(recordSyncSuccess)
+        .catch(err => { console.error('Cloud Template Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
     console.error('Failed to save custom food template', e);

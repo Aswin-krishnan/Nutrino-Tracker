@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useContext } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState } from '../../src/utils/storage';
 import { getLocalDateString } from '../../src/utils/date';
 import { UserProfile, DailyLog, FoodItem } from '../../src/types';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -22,6 +22,7 @@ export default function DashboardScreen() {
   const [log, setLog] = useState<DailyLog | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [water, setWater] = useState(0);
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -47,10 +48,27 @@ export default function DashboardScreen() {
     return 'Good evening';
   };
 
+  // Turn an email's local-part into a friendly display name.
+  // e.g. "kp.linesh@gmail.com" -> "Kp Linesh"
+  const prettifyEmail = (email: string): string => {
+    const local = email.split('@')[0] || '';
+    return local
+      .replace(/[._\-+]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  };
+
+  const displayName = (profile?.name?.trim()) ||
+    (authEmail ? prettifyEmail(authEmail) : '') ||
+    'Champion';
+
   const loadData = async () => {
     try {
-      const prof = await getProfile();
+      const [prof, email] = await Promise.all([getProfile(), getAuthState()]);
       setProfile(prof);
+      setAuthEmail(email);
 
       const dateStr = getLocalDateString(currentDate);
       const daily = await getDailyLog(dateStr);
@@ -262,7 +280,7 @@ export default function DashboardScreen() {
         
         <View style={styles.headerBlock}>
           <Text style={[styles.greeting, {color: textSecondary}]}>{getGreeting()},</Text>
-          <Text style={[styles.headerTitle, {color: textPrimary}]}>{profile.name || 'Champion'}!</Text>
+          <Text style={[styles.headerTitle, {color: textPrimary}]}>{displayName}!</Text>
         </View>
 
         <LinearGradient

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { calculateProfileTargets } from '../../src/utils/calculations';
-import { saveProfile, getProfile, clearAuthState } from '../../src/utils/storage';
+import { saveProfile, getProfile, clearAuthState, clearAllLocalData } from '../../src/utils/storage';
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
@@ -62,7 +62,7 @@ export default function ProfileScreen() {
     const a = parseInt(age);
 
     if (isNaN(w) || isNaN(h) || isNaN(a)) {
-      Alert.alert('Error', 'Please enter your parameters to generate basal metabolic formulas.');
+      Alert.alert('Missing info', 'Fill in weight, height, and age first.');
       return;
     }
     const calculated = calculateProfileTargets(w, h, a, gender, activityLevel, goal);
@@ -74,11 +74,11 @@ export default function ProfileScreen() {
     const w = parseFloat(weight);
     const h = parseFloat(height);
     const a = parseInt(age);
-    const n = name.trim() || 'Hero';
+    const n = name.trim() || '';
     const wg = parseInt(waterGoal) || 8;
 
     if (isNaN(w)) {
-      Alert.alert('Error', 'Please ensure Weight is inputted to generate science baseline.');
+      Alert.alert('Weight needed', 'Enter your weight to calculate your daily targets.');
       return;
     }
 
@@ -113,7 +113,7 @@ export default function ProfileScreen() {
 
     setProfile(newProfile);
     await saveProfile(newProfile);
-    Alert.alert('Success ✨', 'Your custom overrides are committed to the system.');
+    Alert.alert('Saved', 'Your profile and targets are updated.');
   };
 
   const handleLogout = async () => {
@@ -125,10 +125,10 @@ export default function ProfileScreen() {
         onPress: async () => {
           try {
             await signOut(firebaseAuth);
-            await clearAuthState();
+            await clearAllLocalData();
             router.replace('/login');
           } catch (e) {
-            Alert.alert('Logout Error', 'There was a problem signing out.');
+            Alert.alert('Sign-out failed', 'Something went wrong. Please try again.');
           }
         } 
       },
@@ -144,14 +144,14 @@ export default function ProfileScreen() {
         <ScrollView contentContainerStyle={styles.scrollContent}>
         
         <View style={styles.headerBlock}>
-          <Text style={[styles.header, {color: textPrimary}]}>Configuration</Text>
-          <Text style={[styles.subtext, {color: textSecondary}]}>Adjust parameters. Override generated macros if necessary.</Text>
+          <Text style={[styles.header, {color: textPrimary}]}>Profile</Text>
+          <Text style={[styles.subtext, {color: textSecondary}]}>Your stats and goals. We use these to set your daily targets.</Text>
         </View>
 
         <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
           
           <View style={styles.settingRow}>
-            <Text style={[styles.label, {color: textPrimary, fontSize: 15, marginBottom: 0}]}>Dark Mode Integration</Text>
+            <Text style={[styles.label, {color: textPrimary, fontSize: 15, marginBottom: 0}]}>Dark mode</Text>
             <Switch 
               value={isDark} 
               onValueChange={toggleTheme} 
@@ -163,11 +163,11 @@ export default function ProfileScreen() {
 
           <View style={styles.inputRow}>
              <View style={[styles.inputGroup, { flex: 1.5 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Display Name</Text>
+               <Text style={[styles.label, {color: textSecondary}]}>Name</Text>
                <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} placeholder="e.g. John" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
              </View>
              <View style={[styles.inputGroup, { flex: 1 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Water Limit</Text>
+               <Text style={[styles.label, {color: textSecondary}]}>Water goal</Text>
                <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} keyboardType="numeric" placeholder="8" placeholderTextColor="#94a3b8" value={waterGoal} onChangeText={setWaterGoal} />
              </View>
           </View>
@@ -187,7 +187,7 @@ export default function ProfileScreen() {
              </View>
           </View>
 
-          <Text style={[styles.label, {color: textSecondary}]}>Gender Requirement</Text>
+          <Text style={[styles.label, {color: textSecondary}]}>Gender</Text>
           <View style={styles.rowWrap}>
             {['male', 'female'].map((g) => (
               <TouchableOpacity key={g} style={[styles.choiceBtn, {backgroundColor: gender === g ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: gender === g ? '#3b82f6' : borderColor}]} onPress={() => setGender(g as Gender)}>
@@ -196,7 +196,7 @@ export default function ProfileScreen() {
             ))}
           </View>
 
-          <Text style={[styles.label, {color: textSecondary}]}>Activity Level</Text>
+          <Text style={[styles.label, {color: textSecondary}]}>Activity level</Text>
           <View style={styles.rowWrap}>
             {([
               { key: 'sedentary',   label: 'Sedentary' },
@@ -215,7 +215,7 @@ export default function ProfileScreen() {
             ))}
           </View>
 
-          <Text style={[styles.label, {color: textSecondary}]}>Formula Goal</Text>
+          <Text style={[styles.label, {color: textSecondary}]}>Goal</Text>
           <View style={styles.rowWrap}>
             {['cutting', 'maintenance', 'bulking'].map((g) => (
               <TouchableOpacity key={g} style={[styles.choiceBtn, {backgroundColor: goal === g ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: goal === g ? '#3b82f6' : borderColor}]} onPress={() => setGoal(g as GoalType)}>
@@ -225,20 +225,20 @@ export default function ProfileScreen() {
           </View>
 
           <TouchableOpacity onPress={autoGenerateMath} style={{marginTop: 5, marginBottom: 20}}>
-             <Text style={styles.generateLinkText}>⚡ Auto-Generate via Science Formula</Text>
+             <Text style={styles.generateLinkText}>⚡ Calculate from my stats</Text>
           </TouchableOpacity>
 
           <View style={[styles.inputGroup, { marginBottom: 0 }]}>
-            <Text style={[styles.label, {color: textSecondary}]}>Absolute Target KCAL</Text>
+            <Text style={[styles.label, {color: textSecondary}]}>Daily calorie target</Text>
             <TextInput style={[styles.inputLarge, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: '#3b82f6', color: '#3b82f6'}]} keyboardType="numeric" placeholder="2000" placeholderTextColor="#93c5fd" value={targetKcal} onChangeText={setTargetKcal} />
-            <Text style={styles.overrideNote}>You can explicitly override your target calories here if desired.</Text>
+            <Text style={styles.overrideNote}>Edit this to override the calculated target.</Text>
           </View>
 
         </View>
 
         <TouchableOpacity onPress={saveConfiguration} style={{marginBottom: 25}}>
           <LinearGradient colors={['#3b82f6', '#2563eb']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
-            <Text style={styles.deployBtnText}>COMMIT CONFIGURATION</Text>
+            <Text style={styles.deployBtnText}>Save profile</Text>
           </LinearGradient>
         </TouchableOpacity>
 
@@ -246,7 +246,7 @@ export default function ProfileScreen() {
           <View style={[styles.resultCard, {backgroundColor: cardBg, borderColor}]}>
             <View style={styles.resultHeader}>
               <FontAwesome5 name="check-circle" size={20} color="#10b981" style={{marginRight: 10}}/>
-              <Text style={[styles.resultTitle, {color: textPrimary}]}>Active System Locked</Text>
+              <Text style={[styles.resultTitle, {color: textPrimary}]}>Your daily macro split</Text>
             </View>
             <View style={styles.macroSplitRow}>
               <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>

@@ -7,7 +7,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { auth } from '../src/config/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
-import { APP_VERSION } from '../src/utils/version';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -21,16 +20,16 @@ export default function LoginScreen() {
 
   const mapAuthError = (code: string) => {
     switch (code) {
-      case 'auth/invalid-email': return 'The email address provided is formatted incorrectly.';
-      case 'auth/user-disabled': return 'This account has been deactivated for your security.';
-      case 'auth/user-not-found': return 'We couldn\'t find an account matching these details.';
-      case 'auth/wrong-password': return 'The password you entered is incorrect. Please try again.';
-      case 'auth/invalid-credential': return 'Authentication failed. Please verify your credentials.';
-      case 'auth/email-already-in-use': return 'An account is already registered with this email.';
-      case 'auth/weak-password': return 'For your security, please choose a stronger password.';
-      case 'auth/network-request-failed': return 'A secure connection could not be established. Please check your network.';
-      case 'auth/too-many-requests': return 'Too many attempts. Access has been temporarily restricted for your safety.';
-      default: return 'An unexpected interruption occurred. Our team has been notified.';
+      case 'auth/invalid-email': return 'That email doesn\'t look right.';
+      case 'auth/user-disabled': return 'This account has been disabled.';
+      case 'auth/user-not-found': return 'No account found for this email.';
+      case 'auth/wrong-password': return 'Wrong password. Try again.';
+      case 'auth/invalid-credential': return 'Email or password is incorrect.';
+      case 'auth/email-already-in-use': return 'An account already exists for this email.';
+      case 'auth/weak-password': return 'Pick a password that\'s at least 6 characters.';
+      case 'auth/network-request-failed': return 'No internet — check your connection.';
+      case 'auth/too-many-requests': return 'Too many tries. Wait a minute and try again.';
+      default: return 'Something went wrong. Please try again.';
     }
   };
 
@@ -46,7 +45,7 @@ export default function LoginScreen() {
 
   const handleForgotPassword = async () => {
     if (!email.includes('@')) {
-      setErrorMessage('Please enter a valid email address to reset your password.');
+      setErrorMessage('Enter your email above first.');
       triggerShake();
       return;
     }
@@ -55,9 +54,9 @@ export default function LoginScreen() {
       setLoading(true);
       await sendPasswordResetEmail(auth, email.trim());
       Alert.alert(
-        "Reset Link Sent",
-        "A password reset link has been sent to your email. Please check your inbox (and spam folder).",
-        [{ text: "OK" }]
+        'Reset link sent',
+        'Check your inbox (and spam folder) for the reset link.',
+        [{ text: 'OK' }]
       );
       setErrorMessage(null);
     } catch (e: any) {
@@ -72,31 +71,32 @@ export default function LoginScreen() {
   const handleAuthenticate = async () => {
     setErrorMessage(null);
     if (!email.includes('@') || password.length < 6) {
-      setErrorMessage('Enter a valid Gmail and 6+ character password.');
+      setErrorMessage('Enter a valid email and a password of 6+ characters.');
       triggerShake();
       return;
     }
-    
+
     setLoading(true);
     try {
       if (isSignUp) {
         const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await sendEmailVerification(userCredential.user);
         Alert.alert(
-          "Verify Your Email",
-          "A verification link has been sent to your email. Please verify it before logging in.",
-          [{ text: "OK" }]
+          'Check your email',
+          'We sent a verification link to ' + email.trim() + '. Tap it, then log in here.',
+          [{ text: 'OK' }]
         );
-        setIsSignUp(false); // Switch to login mode
+        setIsSignUp(false);     // Switch to login mode...
+        setPassword('');        // ...clear password but KEEP email so the user doesn't retype it.
       } else {
         const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
         if (!userCredential.user.emailVerified) {
           await sendEmailVerification(userCredential.user);
           await signOut(auth);
           Alert.alert(
-            "Account Not Verified",
-            "Please check your inbox and verify your email address before continuing. A new link has been sent.",
-            [{ text: "OK" }]
+            'Verify your email first',
+            'We just sent a fresh verification link to ' + email.trim() + '. Tap it, then come back.',
+            [{ text: 'OK' }]
           );
           setLoading(false);
           return;
@@ -127,7 +127,7 @@ export default function LoginScreen() {
         
           <Animated.View style={[styles.card, { transform: [{ translateX: shakeAnim }] }]}>
             <Text style={styles.title}>Nutrino</Text>
-            <Text style={styles.subtitle}>Sign in with Email and Password</Text>
+            <Text style={styles.subtitle}>{isSignUp ? 'Create your account' : 'Welcome back'}</Text>
 
           {errorMessage && (
             <Animated.View style={[styles.errorBanner, { transform: [{ translateX: shakeAnim }] }]}>
@@ -136,10 +136,10 @@ export default function LoginScreen() {
             </Animated.View>
           )}
 
-          <Text style={styles.label}>Email Address</Text>
+          <Text style={styles.label}>Email</Text>
           <TextInput
             style={[styles.input, errorMessage && { borderColor: '#feb2b2' }]}
-            placeholder="you@gmail.com"
+            placeholder="you@example.com"
             placeholderTextColor="#a0aec0"
             value={email}
             onChangeText={setEmail}
@@ -176,20 +176,15 @@ export default function LoginScreen() {
 
           <TouchableOpacity onPress={handleAuthenticate} disabled={loading}>
             <LinearGradient colors={['#2b6cb0', '#3182ce']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
-              <Text style={styles.btnText}>{loading ? 'PROCESSING...' : (isSignUp ? 'CREATE ACCOUNT' : 'LOGIN TO CLOUD')}</Text>
-              {!loading && <FontAwesome5 name="lock" size={14} color="#fff" style={{marginLeft: 10}}/>}
+              <Text style={styles.btnText}>{loading ? 'Just a moment…' : (isSignUp ? 'Create account' : 'Log in')}</Text>
             </LinearGradient>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.btnGhost} onPress={() => { setIsSignUp(!isSignUp); setErrorMessage(null); }}>
             <Text style={styles.btnGhostText}>
-              {isSignUp ? "Already have an account? Login here" : "Don't have an account? Sign up safely"}
+              {isSignUp ? 'Already have an account? Log in' : "New here? Create an account"}
             </Text>
           </TouchableOpacity>
-
-          <View style={{marginTop: 20, opacity: 0.3}}>
-            <Text style={{textAlign: 'center', fontSize: 10, color: '#000'}}>Build Config: {APP_VERSION} | Auth: Firebase</Text>
-          </View>
         </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>

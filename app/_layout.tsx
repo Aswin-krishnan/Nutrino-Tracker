@@ -8,7 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth as firebaseAuth } from '../src/config/firebase';
 
@@ -47,25 +47,16 @@ export default function RootLayout() {
           });
         }
 
-        // DEBUG ALERT TO CONFIRM NEW CODE IS RUNNING
-        if (__DEV__) {
-          Alert.alert("Debug", "Nutrino v1.3.0 is checking for OTA updates...");
-        }
-
-        // Explicit OTA Update Check
-        try {
-          const update = await Updates.checkForUpdateAsync();
-          if (update.isAvailable) {
-            console.log('Update found! Fetching...');
-            await Updates.fetchUpdateAsync();
-            Alert.alert("Update Found", "Restarting to apply latest fixes...", [
-              { text: "OK", onPress: () => Updates.reloadAsync() }
-            ]);
-            return;
-          }
-        } catch (e: any) {
-          console.log('OTA Check failed:', e.message);
-        }
+        // OTA update check — silent. We download the new bundle in the
+        // background; it'll be picked up the next time the user opens the
+        // app, so we never interrupt their current session with a restart.
+        Updates.checkForUpdateAsync()
+          .then(update => {
+            if (update.isAvailable) {
+              return Updates.fetchUpdateAsync();
+            }
+          })
+          .catch(e => console.log('OTA check failed (non-fatal):', e?.message));
 
         // We must set isReady = true first so that the navigator renders.
         // Otherwise, router.replace will throw an error "Attempted to navigate before mounting the Root Layout component."

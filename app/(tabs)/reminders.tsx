@@ -1,290 +1,328 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
+import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { FontAwesome5 } from '@expo/vector-icons';
-import { addWaterToLog, getDailyLog, saveSettings, getSettings } from '../../src/utils/storage';
-import { getLocalDateString } from '../../src/utils/date';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { saveSettings, getSettings } from '../../src/utils/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext } from '../../src/context/ThemeContext';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
-// Note: Notification handler is globally defined in _layout.tsx
+// Notification handler is globally defined in _layout.tsx
+
+type MealKey = 'breakfast' | 'lunch' | 'dinner';
+
+interface MealTime { hour: number; minute: number; }
+
+const DEFAULT_MEAL_TIMES: Record<MealKey, MealTime> = {
+  breakfast: { hour: 8,  minute: 0 },
+  lunch:     { hour: 13, minute: 0 },
+  dinner:    { hour: 20, minute: 0 },
+};
+
+const DEFAULT_WATER_START = 8;   // 8 AM
+const DEFAULT_WATER_END = 22;    // 10 PM
+
+const MEAL_CONTENT: Record<MealKey, { title: string; body: string }> = {
+  breakfast: { title: 'Breakfast time 🍳', body: 'Start the day with a balanced meal.' },
+  lunch:     { title: 'Lunch time 🥗',     body: 'Refuel for the afternoon.' },
+  dinner:    { title: 'Dinner time 🌙',    body: 'Wrap up the day with a balanced plate.' },
+};
+
+const fmt = (h: number, m: number) => {
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hh = ((h + 11) % 12) + 1;
+  return `${hh}:${m.toString().padStart(2, '0')} ${ampm}`;
+};
 
 export default function RemindersScreen() {
   const { theme } = useContext(ThemeContext);
   const isDark = theme === 'dark';
 
-  const [waterGlasses, setWaterGlasses] = useState(0);
   const [mealsEnabled, setMealsEnabled] = useState(false);
   const [waterEnabled, setWaterEnabled] = useState(false);
+  const [mealTimes, setMealTimes] = useState<Record<MealKey, MealTime>>(DEFAULT_MEAL_TIMES);
+  const [waterStart, setWaterStart] = useState(DEFAULT_WATER_START);
+  const [waterEnd, setWaterEnd] = useState(DEFAULT_WATER_END);
+  const [activePicker, setActivePicker] = useState<MealKey | 'water_start' | 'water_end' | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadWater();
-      loadSettings();
-    }, [])
-  );
-
-  useEffect(() => {
-    checkPermissions();
-  }, []);
+  useFocusEffect(useCallback(() => { loadSettings(); }, []));
+  useEffect(() => { checkPermissions(); }, []);
 
   const loadSettings = async () => {
-    const settings = await getSettings();
-    if (settings.mealsEnabled !== undefined) setMealsEnabled(settings.mealsEnabled);
-    if (settings.waterEnabled !== undefined) setWaterEnabled(settings.waterEnabled);
+    const s = await getSettings();
+    if (s.mealsEnabled !== undefined) setMealsEnabled(s.mealsEnabled);
+    if (s.waterEnabled !== undefined) setWaterEnabled(s.waterEnabled);
+    if (s.mealTimes) setMealTimes({ ...DEFAULT_MEAL_TIMES, ...s.mealTimes });
+    if (typeof s.waterStart === 'number') setWaterStart(s.waterStart);
+    if (typeof s.waterEnd === 'number') setWaterEnd(s.waterEnd);
   };
 
-  const loadWater = async () => {
-    const date = getLocalDateString();
-    const log = await getDailyLog(date);
-    if (log && log.waterIntake !== undefined) {
-      setWaterGlasses(log.waterIntake);
-    }
+  const persist = async (patch: Record<string, any>) => {
+    const s = await getSettings();
+    await saveSettings({ ...s, ...patch });
   };
 
   const checkPermissions = async () => {
     const { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      await Notifications.requestPermissionsAsync();
-    }
+    if (status !== 'granted') await Notifications.requestPermissionsAsync();
   };
 
-  const logWater = async () => {
-    try {
-      const date = getLocalDateString();
-      await addWaterToLog(date, 1);
-      setWaterGlasses(prev => prev + 1);
-    } catch (e: any) {
-      Alert.alert('Hydration Log', 'Unable to log water at this moment. Please try again.');
-    }
-  };
+  // ───────── Meal scheduling ─────────
 
-  const removeWater = async () => {
-    try {
-      if (waterGlasses <= 0) return;
-      const date = getLocalDateString();
-      await addWaterToLog(date, -1);
-      setWaterGlasses(prev => Math.max(0, prev - 1));
-    } catch (e: any) {
-      Alert.alert('Hydration Log', 'Unable to remove water entry. Please try again.');
-    }
-  };
-
-   const toggleMealReminders = async (val: boolean) => {
-    setMealsEnabled(val);
-    const s = await getSettings();
-    await saveSettings({ ...s, mealsEnabled: val });
-    if (val) {
-      // Breakfast
+  const scheduleMeals = async (times: Record<MealKey, MealTime>) => {
+    for (const key of ['breakfast', 'lunch', 'dinner'] as MealKey[]) {
+      const id = `meal_${key}`;
+      await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+      const t = times[key];
       await Notifications.scheduleNotificationAsync({
-        identifier: 'meal_breakfast',
-        content: { 
-          title: "Nutrino: Breakfast Time 🍳", 
-          body: "Kickstart your metabolism with a healthy meal!",
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          channelId: 'default',
-        },
-        trigger: { 
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 8, 
-          minute: 0, 
-        } as any,
-      });
-      // Lunch
-      await Notifications.scheduleNotificationAsync({
-        identifier: 'meal_lunch',
-        content: { 
-          title: "Nutrino: Midday Fuel 🥗", 
-          body: "Time for lunch. Refuel for the afternoon!",
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          channelId: 'default',
-        },
-        trigger: { 
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 13, 
-          minute: 0, 
-        } as any,
-      });
-      // Dinner
-      await Notifications.scheduleNotificationAsync({
-        identifier: 'meal_dinner',
-        content: { 
-          title: "Nutrino: Evening Meal 🌙", 
-          body: "Keep it balanced for optimal recovery tonight.",
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          channelId: 'default',
-        },
-        trigger: { 
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 20, 
-          minute: 0, 
-        } as any,
-      });
-      Alert.alert('Reminders Set', 'Meal notifications are scheduled (8AM, 1PM, 8PM). Ensure your phone volume is up for the "ding" sound!');
-    } else {
-      await Notifications.cancelScheduledNotificationAsync('meal_breakfast');
-      await Notifications.cancelScheduledNotificationAsync('meal_lunch');
-      await Notifications.cancelScheduledNotificationAsync('meal_dinner');
-    }
-  };
-
-  const sendTestNotification = async () => {
-    try {
-      const { status: currentStatus } = await Notifications.getPermissionsAsync();
-      if (currentStatus !== 'granted') {
-        const { status: newStatus } = await Notifications.requestPermissionsAsync();
-        if (newStatus !== 'granted') {
-          Alert.alert('Permissions Required', 'Nutrino needs notification permissions to send alerts. Please enable them in your phone settings.');
-          return;
-        }
-      }
-
-      await Notifications.scheduleNotificationAsync({
+        identifier: id,
         content: {
-          title: "Nutrino Test Alert 🔔",
-          body: "Great! Your notification system is working perfectly.",
+          title: MEAL_CONTENT[key].title,
+          body: MEAL_CONTENT[key].body,
           sound: true,
           priority: Notifications.AndroidNotificationPriority.MAX,
-          vibrate: [0, 250, 250, 250],
           channelId: 'default',
-        },
-        trigger: { 
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 5,
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: t.hour,
+          minute: t.minute,
         } as any,
       });
-      Alert.alert('Diagnostic Sent', 'Minimize the app now. A test alert will pop up in 5 seconds.');
-    } catch (e: any) {
-      Alert.alert('Alert Error', 'Nutrino could not reach the notification system. Please check app permissions and battery saver settings.');
+    }
+  };
+
+  const cancelMeals = async () => {
+    for (const key of ['breakfast', 'lunch', 'dinner'] as MealKey[]) {
+      await Notifications.cancelScheduledNotificationAsync(`meal_${key}`).catch(() => {});
+    }
+  };
+
+  const toggleMealReminders = async (val: boolean) => {
+    setMealsEnabled(val);
+    await persist({ mealsEnabled: val });
+    if (val) await scheduleMeals(mealTimes);
+    else await cancelMeals();
+  };
+
+  const onMealTimeChange = async (key: MealKey, date?: Date) => {
+    setActivePicker(null);
+    if (!date) return;
+    const next = { ...mealTimes, [key]: { hour: date.getHours(), minute: date.getMinutes() } };
+    setMealTimes(next);
+    await persist({ mealTimes: next });
+    if (mealsEnabled) await scheduleMeals(next);
+  };
+
+  // ───────── Water scheduling (with quiet hours) ─────────
+  // Schedule one DAILY trigger per hour in the active window [start, end].
+  // Each notification has a stable identifier we can cancel by hour.
+
+  const cancelAllWater = async () => {
+    for (let h = 0; h < 24; h++) {
+      await Notifications.cancelScheduledNotificationAsync(`water_h${h}`).catch(() => {});
+    }
+  };
+
+  const scheduleWater = async (start: number, end: number) => {
+    await cancelAllWater();
+    const lo = Math.max(0, Math.min(23, start));
+    const hi = Math.max(lo, Math.min(23, end));
+    for (let h = lo; h <= hi; h++) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `water_h${h}`,
+        content: {
+          title: 'Hydration check 💧',
+          body: 'Time to sip some water.',
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: h,
+          minute: 0,
+        } as any,
+      });
     }
   };
 
   const toggleWaterReminders = async (val: boolean) => {
     setWaterEnabled(val);
-    const s = await getSettings();
-    await saveSettings({ ...s, waterEnabled: val });
-    if (val) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: 'water_hourly',
-        content: { 
-          title: "Nutrino: Hydration! 💧", 
-          body: "Time to sip some water and stay energized.",
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          channelId: 'default',
-        },
-        trigger: { 
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 3600, 
-          repeats: true 
-        } as any,
-      });
-      Alert.alert('Hydration Active', 'We will remind you every hour to drink water.');
-    } else {
-      await Notifications.cancelScheduledNotificationAsync('water_hourly');
-    }
+    await persist({ waterEnabled: val });
+    if (val) await scheduleWater(waterStart, waterEnd);
+    else await cancelAllWater();
   };
+
+  const onWaterStartChange = async (date?: Date) => {
+    setActivePicker(null);
+    if (!date) return;
+    const h = date.getHours();
+    setWaterStart(h);
+    await persist({ waterStart: h });
+    if (waterEnabled) await scheduleWater(h, waterEnd);
+  };
+
+  const onWaterEndChange = async (date?: Date) => {
+    setActivePicker(null);
+    if (!date) return;
+    const h = date.getHours();
+    setWaterEnd(h);
+    await persist({ waterEnd: h });
+    if (waterEnabled) await scheduleWater(waterStart, h);
+  };
+
+  // ───────── Test notification ─────────
+
+  const sendTestNotification = async () => {
+    const { status: currentStatus } = await Notifications.getPermissionsAsync();
+    if (currentStatus !== 'granted') {
+      const { status: newStatus } = await Notifications.requestPermissionsAsync();
+      if (newStatus !== 'granted') {
+        Alert.alert('Notifications off', 'Allow notifications in your phone settings to receive reminders.');
+        return;
+      }
+    }
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Nutrino test 🔔',
+        body: 'Your reminders are working.',
+        sound: true,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        vibrate: [0, 250, 250, 250],
+        channelId: 'default',
+      } as any,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 5,
+      } as any,
+    });
+    Alert.alert('Test sent', 'A test notification will appear in 5 seconds. Minimize the app to see it.');
+  };
+
+  // ───────── Theme ─────────
 
   const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f0fdfa', '#f8fafc', '#e2e8f0']) as readonly [string, string, ...string[]];
   const textPrimary = isDark ? '#f8fafc' : '#0f172a';
   const textSecondary = isDark ? '#94a3b8' : '#64748b';
   const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#fff';
   const borderColor = isDark ? 'rgba(255,255,255,0.05)' : '#cbd5e1';
+  const subtleBg = isDark ? 'rgba(15,23,42,0.6)' : '#f8fafc';
+
+  const pickerDate = (() => {
+    const d = new Date();
+    if (activePicker === 'water_start') { d.setHours(waterStart); d.setMinutes(0); return d; }
+    if (activePicker === 'water_end')   { d.setHours(waterEnd);   d.setMinutes(0); return d; }
+    if (activePicker && activePicker in mealTimes) {
+      const t = mealTimes[activePicker as MealKey];
+      d.setHours(t.hour); d.setMinutes(t.minute); return d;
+    }
+    return d;
+  })();
 
   return (
     <LinearGradient colors={bgColors} style={styles.container}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.headerBlock}>
-          <Text style={[styles.headerTitle, {color: textPrimary}]}>System Alerts</Text>
-          <Text style={[styles.subtext, {color: textSecondary}]}>Configure your localized push notifications array.</Text>
+          <Text style={[styles.headerTitle, {color: textPrimary}]}>Reminders</Text>
+          <Text style={[styles.subtext, {color: textSecondary}]}>Pick when Nutrino should nudge you about meals and water.</Text>
         </View>
 
-        <LinearGradient
-          colors={['#1e3a8a', '#2563eb', '#3b82f6']}
-          start={{x: 0, y: 0}}
-          end={{x: 1, y: 1}}
-          style={styles.waterCard}
-        >
-          <View style={styles.waterHeader}>
-            <FontAwesome5 name="tint" size={24} color="#93c5fd" />
-            <Text style={styles.waterTitle}>Water Tracker</Text>
-          </View>
-          <Text style={styles.waterValue}>{waterGlasses} <Text style={styles.waterLabel}>Glasses Logged</Text></Text>
-          
-          <View style={styles.waterActionRow}>
-            <TouchableOpacity style={[styles.logWaterBtn, styles.removeWaterBtn]} onPress={removeWater}>
-              <Text style={[styles.logWaterBtnText, styles.removeWaterBtnText]}>REMOVE (-)</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.logWaterBtn, {backgroundColor: '#fff'}]} onPress={logWater}>
-              <Text style={[styles.logWaterBtnText, {color: '#1d4ed8'}]}>ADD (+)</Text>
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
-
-        <Text style={[styles.sectionHeader, {color: textSecondary}]}>Configurations</Text>
-
+        {/* Meals */}
         <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor}]}>
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe'}]}>
                 <FontAwesome5 name="utensils" size={16} color="#3b82f6" />
               </View>
-              <View style={{marginLeft: 15}}>
-                <Text style={[styles.settingName, {color: textPrimary}]}>Daily Meals</Text>
-                <Text style={[styles.settingDesc, {color: textSecondary}]}>Alerts at 8AM, 1PM, and 8PM</Text>
+              <View style={{marginLeft: 15, flex: 1}}>
+                <Text style={[styles.settingName, {color: textPrimary}]}>Meal reminders</Text>
+                <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily nudges at the times you choose</Text>
               </View>
             </View>
-            <Switch 
-              value={mealsEnabled} 
-              onValueChange={toggleMealReminders} 
+            <Switch
+              value={mealsEnabled}
+              onValueChange={toggleMealReminders}
               trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#93c5fd' }}
               thumbColor={mealsEnabled ? '#3b82f6' : (isDark ? '#94a3b8' : '#fff')}
             />
           </View>
 
-          <View style={[styles.divider, {backgroundColor: borderColor}]} />
+          {mealsEnabled && (
+            <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+              {(['breakfast', 'lunch', 'dinner'] as MealKey[]).map((key, idx) => (
+                <React.Fragment key={key}>
+                  <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker(key)}>
+                    <Text style={[styles.timeLabel, {color: textSecondary}]}>{key.charAt(0).toUpperCase() + key.slice(1)}</Text>
+                    <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(mealTimes[key].hour, mealTimes[key].minute)}</Text>
+                  </TouchableOpacity>
+                  {idx < 2 && <View style={[styles.timeSep, {backgroundColor: borderColor}]} />}
+                </React.Fragment>
+              ))}
+            </View>
+          )}
+        </View>
 
+        {/* Water */}
+        <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, marginTop: 15}]}>
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(20, 184, 166, 0.2)' : '#ccfbf1'}]}>
-                <FontAwesome5 name="clock" size={16} color="#0d9488" />
+                <FontAwesome5 name="tint" size={16} color="#0d9488" />
               </View>
-              <View style={{marginLeft: 15}}>
-                <Text style={[styles.settingName, {color: textPrimary}]}>Hourly Water</Text>
-                <Text style={[styles.settingDesc, {color: textSecondary}]}>Remind to sip every 60 mins</Text>
+              <View style={{marginLeft: 15, flex: 1}}>
+                <Text style={[styles.settingName, {color: textPrimary}]}>Hourly water</Text>
+                <Text style={[styles.settingDesc, {color: textSecondary}]}>Hourly nudge during your active hours</Text>
               </View>
             </View>
-            <Switch 
-              value={waterEnabled} 
-              onValueChange={toggleWaterReminders} 
+            <Switch
+              value={waterEnabled}
+              onValueChange={toggleWaterReminders}
               trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#5eead4' }}
               thumbColor={waterEnabled ? '#14b8a6' : (isDark ? '#94a3b8' : '#fff')}
             />
           </View>
 
-          <View style={[styles.divider, {backgroundColor: borderColor}]} />
-
-          <TouchableOpacity 
-            style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
-            onPress={sendTestNotification}
-          >
-             <FontAwesome5 name="vial" size={14} color="#3b82f6" style={{marginRight: 10}} />
-             <Text style={styles.diagnosticText}>SEND TEST ALERT (5 SEC)</Text>
-          </TouchableOpacity>
+          {waterEnabled && (
+            <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+              <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_start')}>
+                <Text style={[styles.timeLabel, {color: textSecondary}]}>Start</Text>
+                <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterStart, 0)}</Text>
+              </TouchableOpacity>
+              <View style={[styles.timeSep, {backgroundColor: borderColor}]} />
+              <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_end')}>
+                <Text style={[styles.timeLabel, {color: textSecondary}]}>End</Text>
+                <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterEnd, 0)}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
+
+        <TouchableOpacity
+          style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
+          onPress={sendTestNotification}
+        >
+          <Ionicons name="notifications-outline" size={16} color="#3b82f6" style={{marginRight: 10}} />
+          <Text style={styles.diagnosticText}>Send a test notification</Text>
+        </TouchableOpacity>
 
         <View style={{height: 60}}/>
       </ScrollView>
-      </KeyboardAvoidingView>
+
+      {activePicker && (
+        <DateTimePicker
+          value={pickerDate}
+          mode="time"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          minuteInterval={5}
+          onChange={(_, d) => {
+            if (activePicker === 'water_start') return onWaterStartChange(d);
+            if (activePicker === 'water_end')   return onWaterEndChange(d);
+            return onMealTimeChange(activePicker as MealKey, d);
+          }}
+        />
+      )}
     </LinearGradient>
   );
 }
@@ -295,26 +333,20 @@ const styles = StyleSheet.create({
   headerBlock: { marginTop: 15, marginBottom: 25 },
   headerTitle: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   subtext: { fontSize: 15, marginTop: 8, lineHeight: 22, fontWeight: '500' },
-  
-  waterCard: { borderRadius: 24, padding: 25, marginBottom: 30, shadowColor: '#1d4ed8', shadowOffset: { width:0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 20, elevation: 10, alignItems: 'center' },
-  waterHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
-  waterTitle: { color: '#bfdbfe', fontSize: 16, fontWeight: '800', marginLeft: 10, letterSpacing: 1, textTransform: 'uppercase' },
-  waterValue: { color: '#fff', fontSize: 48, fontWeight: '900', marginBottom: 20, letterSpacing: -2 },
-  waterLabel: { fontSize: 18, fontWeight: '600', color: '#bfdbfe', letterSpacing: 0 },
-  waterActionRow: { flexDirection: 'row', gap: 10, width: '100%' },
-  logWaterBtn: { paddingVertical: 16, borderRadius: 16, flex: 1, alignItems: 'center' },
-  logWaterBtnText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
-  removeWaterBtn: { backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
-  removeWaterBtnText: { color: '#fff' },
 
-  sectionHeader: { fontSize: 16, fontWeight: '800', marginBottom: 15, marginLeft: 5, letterSpacing: 1, textTransform: 'uppercase' },
   settingCard: { borderRadius: 24, padding: 20, shadowColor: '#000', shadowOffset: { width:0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
-  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15 },
+  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 },
   settingInfo: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   iconWrap: { padding: 12, borderRadius: 16 },
   settingName: { fontSize: 17, fontWeight: '800', marginBottom: 4 },
   settingDesc: { fontSize: 13, fontWeight: '500' },
-  divider: { height: 1, marginVertical: 5 },
-  diagnosticBtn: { marginTop: 15, padding: 15, borderRadius: 16, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  diagnosticText: { color: '#3b82f6', fontSize: 12, fontWeight: '900', letterSpacing: 0.5 }
+
+  timeRow: { flexDirection: 'row', borderRadius: 16, marginTop: 14, paddingVertical: 14, borderWidth: 1 },
+  timeCol: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  timeSep: { width: 1, marginVertical: 4 },
+  timeLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
+  timeValue: { fontSize: 16, fontWeight: '800' },
+
+  diagnosticBtn: { marginTop: 20, padding: 15, borderRadius: 16, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  diagnosticText: { color: '#3b82f6', fontSize: 14, fontWeight: '700' },
 });
