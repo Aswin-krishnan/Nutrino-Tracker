@@ -14,10 +14,12 @@ import { useRouter } from 'expo-router';
 import { UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ThemeContext } from '../../src/context/ThemeContext';
+import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
+import { palettes, PALETTE_LIST, PaletteId } from '../../src/theme/tokens';
 
 export default function ProfileScreen() {
-  const { theme, toggleTheme } = useContext(ThemeContext);
+  const { theme, toggleTheme, paletteId, setPaletteId } = useContext(ThemeContext);
+  const { palette } = usePalette();
   const isDark = theme === 'dark';
 
   const [name, setName] = useState('');
@@ -39,13 +41,14 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // Theme configuration
-  const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f0fdfa', '#f8fafc', '#e2e8f0']) as readonly [string, string, ...string[]];
-  const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#fff';
-  const textPrimary = isDark ? '#f8fafc' : '#0f172a';
-  const textSecondary = isDark ? '#94a3b8' : '#64748b';
-  const inputBg = isDark ? 'rgba(15, 23, 42, 0.6)' : '#f8fafc';
-  const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#cbd5e1';
+  // Theme configuration — driven by the active palette
+  const c = palette[theme];
+  const bgColors = c.background;
+  const cardBg = c.surface;
+  const textPrimary = c.textPrimary;
+  const textSecondary = c.textSecondary;
+  const inputBg = c.surfaceMuted;
+  const borderColor = c.border;
 
   useEffect(() => {
     loadData();
@@ -196,12 +199,48 @@ export default function ProfileScreen() {
           
           <View style={styles.settingRow}>
             <Text style={[styles.label, {color: textPrimary, fontSize: 15, marginBottom: 0}]}>Dark mode</Text>
-            <Switch 
-              value={isDark} 
-              onValueChange={toggleTheme} 
-              trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
-              thumbColor={isDark ? '#fff' : '#fff'}
+            <Switch
+              value={isDark}
+              onValueChange={toggleTheme}
+              trackColor={{ false: '#cbd5e1', true: palette.primary }}
+              thumbColor={'#fff'}
             />
+          </View>
+          <View style={[styles.divider, {backgroundColor: borderColor}]} />
+
+          <View style={{marginBottom: 4}}>
+            <Text style={[styles.label, {color: textSecondary}]}>Theme</Text>
+            <Text style={{fontSize: 12, color: textSecondary, marginBottom: 12, marginTop: -4, fontWeight: '500'}}>
+              {palette.description}
+            </Text>
+            <View style={styles.themeRow}>
+              {PALETTE_LIST.map(id => {
+                const p = palettes[id];
+                const active = paletteId === id;
+                return (
+                  <PressableScale
+                    key={id}
+                    onPress={() => setPaletteId(id)}
+                    style={[
+                      styles.themeCard,
+                      { borderColor: active ? p.primary : borderColor, backgroundColor: active ? (isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc') : 'transparent' }
+                    ]}
+                  >
+                    <View style={styles.swatchRow}>
+                      {p.swatch.map((c, i) => (
+                        <View key={i} style={[styles.swatch, { backgroundColor: c, marginLeft: i === 0 ? 0 : -8, zIndex: 3 - i }]} />
+                      ))}
+                    </View>
+                    <Text style={[styles.themeName, { color: active ? p.primary : textPrimary }]} numberOfLines={1}>{p.name}</Text>
+                    {active && (
+                      <View style={[styles.themeActiveBadge, { backgroundColor: p.primary }]}>
+                        <FontAwesome5 name="check" size={8} color="#fff" />
+                      </View>
+                    )}
+                  </PressableScale>
+                );
+              })}
+            </View>
           </View>
           <View style={[styles.divider, {backgroundColor: borderColor}]} />
 
@@ -283,7 +322,7 @@ export default function ProfileScreen() {
 
         <EntranceView delay={120}>
         <PressableScale onPress={saveConfiguration} disabled={isSavingProfile} style={{marginBottom: 25}}>
-          <LinearGradient colors={['#3b82f6', '#2563eb']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
+          <LinearGradient colors={[palette.primary, palette.primaryDark]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
             {isSavingProfile
               ? <ActivityIndicator size="small" color="#fff" />
               : <Text style={styles.deployBtnText}>Save profile</Text>}
@@ -333,7 +372,7 @@ export default function ProfileScreen() {
                 onChangeText={setTodayWeightInput}
               />
             </View>
-            <PressableScale onPress={handleLogTodayWeight} disabled={isLoggingWeight} style={[styles.weightLogBtn, {backgroundColor: tokens.brand.primary}]}>
+            <PressableScale onPress={handleLogTodayWeight} disabled={isLoggingWeight} style={[styles.weightLogBtn, {backgroundColor: palette.primary}]}>
               {isLoggingWeight
                 ? <ActivityIndicator size="small" color="#fff" />
                 : <Text style={styles.weightLogBtnText}>Log</Text>}
@@ -360,7 +399,7 @@ export default function ProfileScreen() {
                   {recent.map((entry, i) => {
                     const h = 4 + Math.round(((entry.weight - minW) / range) * 56);
                     return (
-                      <View key={entry.date} style={[styles.weightBar, { height: h, backgroundColor: i === recent.length - 1 ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                      <View key={entry.date} style={[styles.weightBar, { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' }]} />
                     );
                   })}
                 </View>
@@ -425,4 +464,12 @@ const styles = StyleSheet.create({
 
   weightChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: 64, gap: 3, paddingVertical: 4 },
   weightBar: { width: 6, borderRadius: 3, flex: 1, maxWidth: 8 },
+
+  // Theme picker
+  themeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  themeCard: { flexBasis: '48%', flexGrow: 1, borderRadius: 14, padding: 12, borderWidth: 1.5, position: 'relative' },
+  swatchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+  themeName: { fontSize: 13, fontWeight: '800' },
+  themeActiveBadge: { position: 'absolute', top: 8, right: 8, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });

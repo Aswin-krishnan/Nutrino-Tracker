@@ -14,7 +14,7 @@ import { getLocalDateString, guessMealType } from '../../src/utils/date';
 import { LOCAL_FOOD_DB, searchFoods } from '../../src/utils/foodDatabase';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ThemeContext } from '../../src/context/ThemeContext';
+import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { useFocusEffect } from 'expo-router';
 import { EntranceView } from '../../src/components/EntranceView';
@@ -30,6 +30,7 @@ const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
 
 export default function AddFoodScreen() {
   const { theme } = useContext(ThemeContext);
+  const { palette } = usePalette();
   const isDark = theme === 'dark';
 
   const [mode, setMode] = useState<'search' | 'create'>('search');
@@ -94,13 +95,14 @@ export default function AddFoodScreen() {
     })();
   }, []));
 
-  // Theme
-  const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f8fafc', '#f1f5f9', '#e2e8f0']) as readonly [string, string, ...string[]];
-  const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#fff';
-  const textPrimary = isDark ? '#f8fafc' : '#1e293b';
-  const textSecondary = isDark ? '#94a3b8' : '#64748b';
-  const inputBg = isDark ? 'rgba(15, 23, 42, 0.8)' : '#f8fafc';
-  const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#cbd5e1';
+  // Theme — driven by active palette
+  const c = palette[theme];
+  const bgColors = c.background;
+  const cardBg = c.surface;
+  const textPrimary = c.textPrimary;
+  const textSecondary = c.textSecondary;
+  const inputBg = c.surfaceMuted;
+  const borderColor = c.border;
 
   // Computed scale factor
   const factor = useMemo(() => {
@@ -423,7 +425,7 @@ export default function AddFoodScreen() {
                   </View>
 
                   <PressableScale onPress={handleLogFood} disabled={isLogging} style={{marginTop: 10}}>
-                    <LinearGradient colors={['#0d9488', '#14b8a6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnSuccess}>
+                    <LinearGradient colors={[palette.primaryDark, palette.primary]} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnSuccess}>
                       {isLogging
                         ? <ActivityIndicator size="small" color="#fff" />
                         : <Text style={styles.btnText}>Add to log</Text>}
@@ -480,7 +482,7 @@ export default function AddFoodScreen() {
               </View>
 
               <PressableScale onPress={handleSaveCustom} disabled={isSavingTemplate} style={{marginTop: 15}}>
-                <LinearGradient colors={['#2563eb', '#3b82f6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
+                <LinearGradient colors={[palette.primaryDark, palette.primary]} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
                   {isSavingTemplate
                     ? <ActivityIndicator size="small" color="#fff" />
                     : <Text style={styles.btnText}>{editingTemplateId ? 'Update food' : 'Save food'}</Text>}

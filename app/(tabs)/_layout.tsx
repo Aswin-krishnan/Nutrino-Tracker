@@ -1,47 +1,39 @@
-import React, { useContext } from 'react';
+import React from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { FontAwesome5 } from '@expo/vector-icons';
-import { ThemeContext } from '../../src/context/ThemeContext';
-import { tokens, colorsFor } from '../../src/theme/tokens';
+import { usePalette } from '../../src/context/ThemeContext';
 
-/**
- * Custom tab icon: the standard FontAwesome glyph plus a small active-state
- * dot underneath. Subtle indicator that's friendlier than the default
- * "active label color only" pattern.
- */
-const TabIcon = ({ name, color, focused }: { name: any; color: string; focused: boolean }) => (
+const TabIcon = ({ name, color, focused, accent }: { name: any; color: string; focused: boolean; accent: string }) => (
   <View style={iconStyles.wrap}>
     <FontAwesome5 size={22} name={name} color={color} />
     <View
       style={[
         iconStyles.dot,
-        { backgroundColor: focused ? tokens.brand.primary : 'transparent' },
+        { backgroundColor: focused ? accent : 'transparent' },
       ]}
     />
   </View>
 );
 
 export default function RootLayout() {
-  const { theme } = useContext(ThemeContext);
-  const c = colorsFor(theme);
+  const { palette, theme, colors } = usePalette();
   const isDark = theme === 'dark';
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: tokens.brand.primary,
-        tabBarInactiveTintColor: c.textMuted,
+        tabBarActiveTintColor: palette.primary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 2, marginBottom: 4 },
         tabBarStyle: {
           backgroundColor: isDark ? 'rgba(8, 12, 22, 0.96)' : 'rgba(255, 255, 255, 0.96)',
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: c.border,
+          borderTopColor: colors.border,
           height: Platform.OS === 'ios' ? 84 : 64,
           paddingTop: 8,
           paddingBottom: Platform.OS === 'ios' ? 24 : 6,
-          // Subtle shadow on iOS for separation from content
           shadowColor: '#000',
           shadowOffset: { width: 0, height: -2 },
           shadowOpacity: isDark ? 0.4 : 0.06,
@@ -54,28 +46,28 @@ export default function RootLayout() {
         name="index"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="home" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="home" color={color} focused={focused} accent={palette.primary} />,
         }}
       />
       <Tabs.Screen
         name="add-food"
         options={{
           title: 'Add food',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="plus-circle" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="plus-circle" color={color} focused={focused} accent={palette.primary} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="user" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="user" color={color} focused={focused} accent={palette.primary} />,
         }}
       />
       <Tabs.Screen
         name="reminders"
         options={{
           title: 'Reminders',
-          tabBarIcon: ({ color, focused }) => <TabIcon name="bell" color={color} focused={focused} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="bell" color={color} focused={focused} accent={palette.primary} />,
         }}
       />
     </Tabs>

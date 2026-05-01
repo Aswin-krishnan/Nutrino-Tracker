@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { ThemeContext } from '../../src/context/ThemeContext';
+import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { APP_VERSION } from '../../src/utils/version';
@@ -25,6 +25,7 @@ const { width } = Dimensions.get('window');
 
 export default function DashboardScreen() {
   const { theme } = useContext(ThemeContext);
+  const { palette } = usePalette();
   const isDark = theme === 'dark';
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -57,12 +58,14 @@ export default function DashboardScreen() {
   // don't yank the user out of flow with a modal Alert.
   const toastRef = useRef<ToastHandle>(null);
 
-  // Theme configuration
-  const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f8fafc', '#f1f5f9', '#e2e8f0']) as readonly [string, string, ...string[]];
-  const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#ffffff';
-  const textPrimary = isDark ? '#f8fafc' : '#1e293b';
-  const textSecondary = isDark ? '#94a3b8' : '#64748b';
-  const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#cbd5e1';
+  // Theme configuration — driven by the active palette so users can swap
+  // schemes from Profile and have it cascade across the dashboard.
+  const c = palette[theme];
+  const bgColors = c.background;
+  const cardBg = c.surface;
+  const textPrimary = c.textPrimary;
+  const textSecondary = c.textSecondary;
+  const borderColor = c.border;
   
   const getGreeting = () => {
     const hours = new Date().getHours();
@@ -388,7 +391,7 @@ export default function DashboardScreen() {
                     onPress={() => setCurrentDate(d)}
                     style={[
                       styles.dayChip,
-                      { backgroundColor: isSelected ? tokens.brand.primary : cardBg, borderColor: isSelected ? tokens.brand.primary : borderColor }
+                      { backgroundColor: isSelected ? palette.primary : cardBg, borderColor: isSelected ? palette.primary : borderColor }
                     ]}
                   >
                     <Text style={[styles.dayChipLetter, { color: isSelected ? 'rgba(255,255,255,0.85)' : textSecondary }]}>
@@ -397,7 +400,7 @@ export default function DashboardScreen() {
                     <Text style={[styles.dayChipNumber, { color: isSelected ? '#fff' : textPrimary }]}>
                       {d.getDate()}
                     </Text>
-                    {isToday && !isSelected && <View style={styles.dayChipTodayDot} />}
+                    {isToday && !isSelected && <View style={[styles.dayChipTodayDot, { backgroundColor: palette.primary }]} />}
                   </PressableScale>
                 );
               });
@@ -405,10 +408,10 @@ export default function DashboardScreen() {
           </ScrollView>
 
           <PressableScale onPress={() => setShowPicker(true)} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
-            <FontAwesome5 name="calendar-alt" size={14} color={tokens.brand.primary} />
+            <FontAwesome5 name="calendar-alt" size={14} color={palette.primary} />
           </PressableScale>
           <PressableScale onPress={forceSync} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
-            <Ionicons name="cloud-download-outline" size={16} color={tokens.brand.primary} />
+            <Ionicons name="cloud-download-outline" size={16} color={palette.primary} />
           </PressableScale>
         </View>
         
@@ -429,10 +432,13 @@ export default function DashboardScreen() {
         <EntranceView delay={60}>
           <Animated.View style={{ transform: [{ scale: heroPulse }] }}>
             <LinearGradient
-              colors={goalHit ? ['#0d9488', '#14b8a6', '#2dd4bf'] : ['#1e3a8a', '#2563eb', '#3b82f6']}
+              colors={goalHit ? palette.heroGradientGoalHit : palette.heroGradient}
               start={{x: 0, y: 0}}
               end={{x: 1, y: 1}}
-              style={[styles.heroCard, goalHit && { shadowColor: '#10b981', shadowOpacity: 0.5 }]}
+              style={[
+                styles.heroCard,
+                { shadowColor: goalHit ? '#10b981' : palette.primary, shadowOpacity: goalHit ? 0.55 : 0.35 },
+              ]}
             >
               {/* Decorative gradient orbs — give the hero a sense of depth */}
               <LinearGradient
@@ -476,7 +482,7 @@ export default function DashboardScreen() {
             {/* Streak card */}
             <View style={[styles.streakCard, {backgroundColor: cardBg, borderColor}]}>
               <Animated.View style={[styles.streakIconWrap, { transform: [{ scale: streakDays > 0 ? flamePulse : 1 }] }]}>
-                <FontAwesome5 name="fire" size={18} color={streakDays > 0 ? tokens.brand.streak : textSecondary} solid={streakDays > 0} />
+                <FontAwesome5 name="fire" size={18} color={streakDays > 0 ? palette.streak : textSecondary} solid={streakDays > 0} />
               </Animated.View>
               <AnimatedNumber value={streakDays} style={[styles.streakNumber, {color: textPrimary}]} />
 
@@ -495,7 +501,7 @@ export default function DashboardScreen() {
                   const isToday = i === weekKcal.length - 1;
                   return (
                     <View key={i} style={styles.weekBarCol}>
-                      <View style={[styles.weekBar, { height: h, backgroundColor: isToday ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                      <View style={[styles.weekBar, { height: h, backgroundColor: isToday ? palette.primary : palette.primaryLight + 'cc' }]} />
                       <Text style={[styles.weekDay, {color: textSecondary}]}>
                         {(() => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d.toLocaleDateString(undefined, {weekday: 'short'}).slice(0, 1); })()}
                       </Text>
@@ -542,7 +548,7 @@ export default function DashboardScreen() {
                 {recent.map((entry, i) => {
                   const h = 4 + Math.round(((entry.weight - minW) / range) * 28);
                   return (
-                    <View key={entry.date} style={[styles.sparklineBar, { height: h, backgroundColor: i === recent.length - 1 ? tokens.brand.primary : (isDark ? 'rgba(59,130,246,0.4)' : '#bfdbfe') }]} />
+                    <View key={entry.date} style={[styles.sparklineBar, { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' }]} />
                   );
                 })}
               </View>
@@ -587,9 +593,9 @@ export default function DashboardScreen() {
         <EntranceView delay={240}>
           <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
           <View style={[styles.macrosCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
-            {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, ['#f87171', '#dc2626'], '#fee2e2')}
-            {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, ['#2dd4bf', '#0d9488'], '#ccfbf1')}
-            {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, ['#facc15', '#ca8a04'], '#fef08a')}
+            {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, palette.macroProtein, '#fee2e2')}
+            {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, palette.macroCarbs, '#ccfbf1')}
+            {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, palette.macroFats, '#fef08a')}
           </View>
         </EntranceView>
 
@@ -625,12 +631,12 @@ export default function DashboardScreen() {
 
           {(!log || log.foods.length === 0) ? (
             <View style={styles.emptyLogContainer}>
-              <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? 'rgba(59,130,246,0.12)' : '#eff6ff' }]}>
-                <FontAwesome5 name="utensils" size={20} color={tokens.brand.primary} />
+              <View style={[styles.emptyIconCircle, { backgroundColor: palette.primary + '22' }]}>
+                <FontAwesome5 name="utensils" size={20} color={palette.primary} />
               </View>
               <Text style={[styles.emptyTitle, {color: textPrimary}]}>Nothing logged yet</Text>
               <Text style={[styles.emptyBody, {color: textSecondary}]}>Add a meal to start tracking your day.</Text>
-              <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={styles.emptyCta}>
+              <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={[styles.emptyCta, { backgroundColor: palette.primary }]}>
                 <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
                 <Text style={styles.emptyCtaText}>Add your first meal</Text>
               </PressableScale>
@@ -852,7 +858,7 @@ const styles = StyleSheet.create({
   emptyIconCircle: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },
   emptyTitle: { fontSize: 16, fontWeight: '900', marginBottom: 4 },
   emptyBody: { fontSize: 13, fontWeight: '500', textAlign: 'center', marginBottom: 16 },
-  emptyCta: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#3b82f6', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  emptyCta: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
   emptyCtaText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   emptyLog: { fontWeight: '600', fontSize: 15 },
   foodItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, paddingVertical: 18 },

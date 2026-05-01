@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { saveSettings, getSettings } from '../../src/utils/storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ThemeContext } from '../../src/context/ThemeContext';
+import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { useFocusEffect } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { EntranceView } from '../../src/components/EntranceView';
@@ -40,6 +40,7 @@ const fmt = (h: number, m: number) => {
 
 export default function RemindersScreen() {
   const { theme } = useContext(ThemeContext);
+  const { palette } = usePalette();
   const isDark = theme === 'dark';
 
   const [mealsEnabled, setMealsEnabled] = useState(false);
@@ -207,12 +208,13 @@ export default function RemindersScreen() {
 
   // ───────── Theme ─────────
 
-  const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f0fdfa', '#f8fafc', '#e2e8f0']) as readonly [string, string, ...string[]];
-  const textPrimary = isDark ? '#f8fafc' : '#0f172a';
-  const textSecondary = isDark ? '#94a3b8' : '#64748b';
-  const cardBg = isDark ? 'rgba(30, 41, 59, 0.6)' : '#fff';
-  const borderColor = isDark ? 'rgba(255,255,255,0.05)' : '#cbd5e1';
-  const subtleBg = isDark ? 'rgba(15,23,42,0.6)' : '#f8fafc';
+  const c = palette[theme];
+  const bgColors = c.background;
+  const textPrimary = c.textPrimary;
+  const textSecondary = c.textSecondary;
+  const cardBg = c.surface;
+  const borderColor = c.border;
+  const subtleBg = c.surfaceMuted;
 
   const pickerDate = (() => {
     const d = new Date();

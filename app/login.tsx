@@ -10,6 +10,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswor
 import { EntranceView } from '../src/components/EntranceView';
 import { PressableScale } from '../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePalette } from '../src/context/ThemeContext';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -21,6 +22,7 @@ export default function LoginScreen() {
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { palette } = usePalette();
 
   const mapAuthError = (code: string) => {
     switch (code) {
@@ -119,7 +121,7 @@ export default function LoginScreen() {
 
   return (
     <LinearGradient
-      colors={['#0b1120', '#1a365d']}
+      colors={palette.dark.background}
       style={styles.container}
     >
       <KeyboardAvoidingView 
@@ -182,7 +184,7 @@ export default function LoginScreen() {
           )}
 
           <PressableScale onPress={handleAuthenticate} disabled={loading}>
-            <LinearGradient colors={['#2b6cb0', '#3182ce']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
+            <LinearGradient colors={[palette.primaryDark, palette.primary]} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
               {loading
                 ? <ActivityIndicator size="small" color="#fff" />
                 : <Text style={styles.btnText}>{isSignUp ? 'Create account' : 'Log in'}</Text>}

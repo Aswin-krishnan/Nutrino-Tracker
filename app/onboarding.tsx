@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingVi
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
-import { ThemeContext } from '../src/context/ThemeContext';
+import { ThemeContext, usePalette } from '../src/context/ThemeContext';
 import { saveProfile } from '../src/utils/storage';
 import { calculateProfileTargets } from '../src/utils/calculations';
 import { UserProfile, Gender, GoalType, ActivityLevel } from '../src/types';
@@ -23,7 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function OnboardingScreen() {
   const router = useRouter();
   const { theme } = useContext(ThemeContext);
-  const c = colorsFor(theme);
+  const { palette } = usePalette();
+  const c = palette[theme];
 
   const [step, setStep] = useState(0);
   const insets = useSafeAreaInsets();
@@ -73,14 +74,14 @@ export default function OnboardingScreen() {
           {/* Step indicator */}
           <View style={styles.dotsRow}>
             {[0, 1, 2].map(i => (
-              <View key={i} style={[styles.dot, { backgroundColor: i === step ? tokens.brand.primary : c.border }]} />
+              <View key={i} style={[styles.dot, { backgroundColor: i === step ? palette.primary : c.border }]} />
             ))}
           </View>
 
           {step === 0 && (
             <EntranceView key="step-0" duration={320} offsetY={20} style={styles.stepBlock}>
               <View style={[styles.heroIcon, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-                <FontAwesome5 name="apple-alt" size={48} color={tokens.brand.primary} />
+                <FontAwesome5 name="apple-alt" size={48} color={palette.primary} />
               </View>
               <Text style={[styles.title, {color: c.textPrimary}]}>Welcome to Nutrino</Text>
               <Text style={[styles.subtitle, {color: c.textSecondary}]}>
@@ -88,9 +89,9 @@ export default function OnboardingScreen() {
               </Text>
 
               <View style={styles.featureList}>
-                <Feature icon="utensils" title="Log meals in seconds" body="Search a database of branded protein powders, oats, breakfast items, fruits, and more." c={c} />
-                <Feature icon="bullseye" title="Personalized targets" body="We calculate your daily calories and macros based on your stats and goals." c={c} />
-                <Feature icon="chart-line" title="See your progress" body="Streaks, weight trends, and a 7-day overview keep you on track." c={c} />
+                <Feature icon="utensils" title="Log meals in seconds" body="Search a database of branded protein powders, oats, breakfast items, fruits, and more." c={c} accent={palette.primary} />
+                <Feature icon="bullseye" title="Personalized targets" body="We calculate your daily calories and macros based on your stats and goals." c={c} accent={palette.primary} />
+                <Feature icon="chart-line" title="See your progress" body="Streaks, weight trends, and a 7-day overview keep you on track." c={c} accent={palette.primary} />
               </View>
             </EntranceView>
           )}
@@ -129,7 +130,7 @@ export default function OnboardingScreen() {
               <Text style={[styles.label, {color: c.textSecondary, marginTop: 8}]}>Gender</Text>
               <View style={styles.chipRow}>
                 {(['male', 'female'] as Gender[]).map(g => (
-                  <Chip key={g} label={g.charAt(0).toUpperCase() + g.slice(1)} active={gender === g} onPress={() => setGender(g)} c={c} />
+                  <Chip key={g} label={g.charAt(0).toUpperCase() + g.slice(1)} active={gender === g} onPress={() => setGender(g)} c={c} accent={palette.primary} />
                 ))}
               </View>
             </EntranceView>
@@ -147,7 +148,7 @@ export default function OnboardingScreen() {
                   { k: 'maintenance' as GoalType, label: 'Maintain' },
                   { k: 'bulking' as GoalType, label: 'Gain muscle' },
                 ]).map(({ k, label }) => (
-                  <Chip key={k} label={label} active={goal === k} onPress={() => setGoal(k)} c={c} />
+                  <Chip key={k} label={label} active={goal === k} onPress={() => setGoal(k)} c={c} accent={palette.primary} />
                 ))}
               </View>
 
@@ -160,12 +161,12 @@ export default function OnboardingScreen() {
                   { k: 'active' as ActivityLevel,      label: 'Active' },
                   { k: 'very_active' as ActivityLevel, label: 'Very active' },
                 ]).map(({ k, label }) => (
-                  <Chip key={k} label={label} active={activityLevel === k} onPress={() => setActivityLevel(k)} c={c} />
+                  <Chip key={k} label={label} active={activityLevel === k} onPress={() => setActivityLevel(k)} c={c} accent={palette.primary} />
                 ))}
               </View>
 
               <View style={[styles.tipCard, {backgroundColor: c.surfaceMuted, borderColor: c.border}]}>
-                <Ionicons name="bulb-outline" size={18} color={tokens.brand.primary} style={{marginRight: 10}} />
+                <Ionicons name="bulb-outline" size={18} color={palette.primary} style={{marginRight: 10}} />
                 <Text style={[styles.tipText, {color: c.textSecondary}]}>
                   Sedentary = desk job, little exercise. Active = train 4–5 days/week. Very active = train daily and have a physical job.
                 </Text>
@@ -185,7 +186,7 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             onPress={step === 2 ? finish : goNext}
             disabled={step === 1 && !canAdvanceStep1}
-            style={[styles.nextBtn, { backgroundColor: tokens.brand.primary, opacity: (step === 1 && !canAdvanceStep1) ? 0.5 : 1 }]}
+            style={[styles.nextBtn, { backgroundColor: palette.primary, opacity: (step === 1 && !canAdvanceStep1) ? 0.5 : 1 }]}
           >
             <Text style={styles.nextBtnText}>{step === 2 ? "Let's go" : 'Next'}</Text>
             <FontAwesome5 name="arrow-right" size={12} color="#fff" style={{marginLeft: 8}} />
@@ -196,10 +197,10 @@ export default function OnboardingScreen() {
   );
 }
 
-const Feature = ({ icon, title, body, c }: { icon: string; title: string; body: string; c: ReturnType<typeof colorsFor> }) => (
+const Feature = ({ icon, title, body, c, accent }: { icon: string; title: string; body: string; c: ReturnType<typeof colorsFor>; accent: string }) => (
   <View style={styles.featureRow}>
     <View style={[styles.featureIcon, { backgroundColor: c.surfaceMuted }]}>
-      <FontAwesome5 name={icon} size={16} color={tokens.brand.primary} />
+      <FontAwesome5 name={icon} size={16} color={accent} />
     </View>
     <View style={{flex: 1}}>
       <Text style={[styles.featureTitle, { color: c.textPrimary }]}>{title}</Text>
@@ -208,12 +209,12 @@ const Feature = ({ icon, title, body, c }: { icon: string; title: string; body: 
   </View>
 );
 
-const Chip = ({ label, active, onPress, c }: { label: string; active: boolean; onPress: () => void; c: ReturnType<typeof colorsFor> }) => (
+const Chip = ({ label, active, onPress, c, accent }: { label: string; active: boolean; onPress: () => void; c: ReturnType<typeof colorsFor>; accent: string }) => (
   <TouchableOpacity
     onPress={onPress}
-    style={[styles.chip, { borderColor: active ? tokens.brand.primary : c.border, backgroundColor: active ? 'rgba(59, 130, 246, 0.12)' : 'transparent' }]}
+    style={[styles.chip, { borderColor: active ? accent : c.border, backgroundColor: active ? accent + '1f' : 'transparent' }]}
   >
-    <Text style={[styles.chipText, { color: active ? tokens.brand.primary : c.textSecondary, fontWeight: active ? '900' : '700' }]}>{label}</Text>
+    <Text style={[styles.chipText, { color: active ? accent : c.textSecondary, fontWeight: active ? '900' : '700' }]}>{label}</Text>
   </TouchableOpacity>
 );
 
