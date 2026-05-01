@@ -24,13 +24,13 @@ export default function RootLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        // Soft cross-fade between tabs (react-navigation v7 bottom-tabs).
-        // Pairs with the per-screen swipe gesture from useSwipeBetweenTabs.
-        animation: 'shift',
-        // Transparent scene background so the gap during the slide doesn't
-        // flash the navigator's default white. The system UI background
-        // (set by ThemeContext) shows through instead.
-        sceneStyle: { backgroundColor: 'transparent' },
+        // No animation between tabs — both `shift` and `fade` left a perceptible
+        // gap that flashed the underlying navigator background (especially in
+        // light mode). Instant swap matches Instagram/Twitter bottom-tabs and
+        // pairs perfectly with the swipe gesture: release finger → screen is
+        // already there.
+        animation: 'none',
+        sceneStyle: { backgroundColor: palette[theme].background[0] },
         tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 2, marginBottom: 4 },

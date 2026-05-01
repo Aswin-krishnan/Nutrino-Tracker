@@ -34,12 +34,12 @@ export function useSwipeBetweenTabs(currentIndex: number) {
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: (_, g) =>
-        Math.abs(g.dx) > 20 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
       onMoveShouldSetPanResponderCapture: () => false,
       onPanResponderTerminationRequest: () => true,
       onPanResponderRelease: (_, g) => {
-        const SWIPE_THRESHOLD = 60;
-        const VELOCITY_THRESHOLD = 0.4;
+        const SWIPE_THRESHOLD = 40;
+        const VELOCITY_THRESHOLD = 0.25;
         const fastEnough = Math.abs(g.vx) > VELOCITY_THRESHOLD;
         const farEnough = Math.abs(g.dx) > SWIPE_THRESHOLD;
         if (!fastEnough && !farEnough) return;

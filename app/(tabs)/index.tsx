@@ -1,9 +1,11 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
-import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry } from '../../src/types';
+import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate } from '../../src/types';
+import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
+import { guessMealType } from '../../src/utils/date';
 import { tokens } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
 import { AnimatedNumber } from '../../src/components/AnimatedNumber';
@@ -40,6 +42,11 @@ export default function DashboardScreen() {
   const [streakDays, setStreakDays] = useState(0);
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
   const [initialLoadDone, setInitialLoadDone] = useState(false);
+  const [recentFoods, setRecentFoods] = useState<CustomFoodTemplate[]>([]);
+  const [milestoneJustHit, setMilestoneJustHit] = useState<number | null>(null);
+  const [quickWeightInput, setQuickWeightInput] = useState('');
+  const [isLoggingQuickWeight, setIsLoggingQuickWeight] = useState(false);
+  const [quickAddingId, setQuickAddingId] = useState<string | null>(null);
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -97,7 +104,17 @@ export default function DashboardScreen() {
     (authEmail ? prettifyEmail(authEmail) : '') ||
     'Champion';
 
-  const loadData = async () => {
+  /**
+   * Two-phase data load:
+   *  - "Fast path" reads what the user actually pulled to see (today's log,
+   *    profile, water, sync status). Awaited so the spinner only spins
+   *    while these resolve — typically a few hundred ms.
+   *  - "Background" path computes the streak + 7-day chart + weight
+   *    history. These can hit Firestore on cache miss and used to stall
+   *    pull-to-refresh for several seconds. Now they run after the
+   *    spinner is already gone.
+   */
+  const loadData = async (opts: { background?: boolean } = {}) => {
     try {
       const [prof, email, sync] = await Promise.all([getProfile(), getAuthState(), getSyncStatus()]);
       setProfile(prof);
@@ -108,22 +125,48 @@ export default function DashboardScreen() {
       const daily = await getDailyLog(dateStr);
       setLog(daily);
       setWater(daily?.waterIntake ?? 0);
+      setInitialLoadDone(true);
 
-      // 7-day kcal trail, streak, and weight history — only when viewing
-      // today, to keep loads cheap on past-day browsing.
-      if (dateStr === getLocalDateString(new Date())) {
-        const dates = getRecentDateStrings(7);
-        const logs = await Promise.all(dates.map(d => getDailyLog(d)));
-        setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
+      const isToday = dateStr === getLocalDateString(new Date());
+      if (!isToday) return;
 
-        if (prof?.targetCalories) {
-          setStreakDays(await computeKcalStreak(prof.targetCalories));
-        }
-        setWeightHistory(await getWeightHistory());
-      }
+      // Background: streak + 7-day + weights + recents. All in parallel,
+      // none awaited at call-site (loadData itself isn't blocked by them).
+      Promise.all([
+        (async () => {
+          const dates = getRecentDateStrings(7);
+          const logs = await Promise.all(dates.map(d => getDailyLog(d)));
+          setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
+        })(),
+        (async () => {
+          if (prof?.targetCalories) {
+            const streak = await computeKcalStreak(prof.targetCalories);
+            setStreakDays(streak);
+            // Streak-milestone celebration: trigger once per threshold crossed
+            const lastSeen = await getLastSeenStreakMilestone();
+            const MILESTONES = [7, 30, 100, 365];
+            const newlyHit = MILESTONES.find(m => streak >= m && lastSeen < m);
+            if (newlyHit) {
+              setMilestoneJustHit(newlyHit);
+              await setLastSeenStreakMilestone(newlyHit);
+            }
+          }
+        })(),
+        (async () => {
+          setWeightHistory(await getWeightHistory(opts.background ? { localOnly: true } : undefined));
+        })(),
+        (async () => {
+          // Recents for the dashboard quick-add strip
+          const [ids, customFoods] = await Promise.all([getRecentTemplateIds(), getCustomFoodTemplates()]);
+          const allFoods = [...LOCAL_FOOD_DB, ...customFoods];
+          const map = new Map(allFoods.map(f => [f.id, f] as const));
+          setRecentFoods(ids.map(id => map.get(id)).filter(Boolean) as CustomFoodTemplate[]);
+        })(),
+      ]).catch(e => console.warn('background refresh task failed', e));
     } catch (e: any) {
       console.error('loadData failed', e);
-      Alert.alert("Couldn't refresh", "Pull down to try again.");
+      // Inline toast instead of modal Alert — non-modal, non-blocking
+      toastRef.current?.show("Couldn't refresh", 'error');
     } finally {
       setInitialLoadDone(true);
     }
@@ -151,8 +194,15 @@ export default function DashboardScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
+    try {
+      // Fast path only — skip Firestore fallbacks. The user just wants the
+      // spinner to confirm "yes, I refreshed" and see their latest local
+      // numbers. Background tasks (streak, week chart, weights) update a
+      // moment later without blocking the spinner.
+      await loadData({ background: true });
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const forceSync = async () => {
@@ -171,6 +221,59 @@ export default function DashboardScreen() {
     setShowPicker(false);
     if (selectedDate) {
       setCurrentDate(selectedDate);
+    }
+  };
+
+  /** One-tap quick-add from the dashboard's recents strip. Logs the
+   *  template at its base quantity to the current meal slot (auto-picked by
+   *  time of day). */
+  const handleQuickAdd = async (t: CustomFoodTemplate) => {
+    if (quickAddingId) return;
+    setQuickAddingId(t.id);
+    try {
+      const item: FoodItem = {
+        id: Date.now().toString(),
+        name: t.name,
+        calories: t.baseCalories,
+        protein: t.baseProtein,
+        carbs: t.baseCarbs,
+        fats: t.baseFats,
+        quantity: t.baseQuantity,
+        quantityUnit: t.baseUnit,
+        mealType: guessMealType(),
+        loggedAt: new Date().toISOString(),
+      };
+      const dateStr = getLocalDateString(currentDate);
+      await addFoodToLog(dateStr, item);
+      await pushRecentTemplateId(t.id);
+      toastRef.current?.show(`Added ${t.name}`, 'success');
+      loadData({ background: true });
+    } catch {
+      toastRef.current?.show("Couldn't add", 'error');
+    } finally {
+      setQuickAddingId(null);
+    }
+  };
+
+  /** Inline weight logger — same flow as Profile, callable from the
+   *  dashboard weight card so users don't have to navigate. */
+  const handleQuickLogWeight = async () => {
+    if (isLoggingQuickWeight) return;
+    const w = parseFloat(quickWeightInput);
+    if (isNaN(w) || w <= 0 || w > 500) {
+      toastRef.current?.show('Enter a valid weight', 'error');
+      return;
+    }
+    setIsLoggingQuickWeight(true);
+    try {
+      await saveWeightEntry(w);
+      if (profile) {
+        await loadData({ background: true });
+      }
+      setQuickWeightInput('');
+      toastRef.current?.show('Weight logged', 'success');
+    } finally {
+      setIsLoggingQuickWeight(false);
     }
   };
 
@@ -550,11 +653,11 @@ export default function DashboardScreen() {
           </EntranceView>
         )}
 
-        {/* Weight trend mini card */}
-        {weightHistory.length >= 2 && currentDate.toDateString() === new Date().toDateString() && (() => {
+        {/* Weight trend + forecast + inline log */}
+        {currentDate.toDateString() === new Date().toDateString() && weightHistory.length >= 1 && (() => {
           const recent = weightHistory.slice(-14);
-          const minW = Math.min(...recent.map(e => e.weight));
-          const maxW = Math.max(...recent.map(e => e.weight));
+          const minW = recent.length >= 2 ? Math.min(...recent.map(e => e.weight)) : recent[0].weight - 0.5;
+          const maxW = recent.length >= 2 ? Math.max(...recent.map(e => e.weight)) : recent[0].weight + 0.5;
           const range = Math.max(0.5, maxW - minW);
           const first = recent[0].weight;
           const last = recent[recent.length - 1].weight;
@@ -564,30 +667,96 @@ export default function DashboardScreen() {
             : (profile.goal === 'cutting' ? (delta < 0 ? '#10b981' : '#ef4444')
               : profile.goal === 'bulking' ? (delta > 0 ? '#10b981' : '#ef4444')
               : textSecondary);
+
+          // Goal forecast: project current pace forward to target weight.
+          // Slope = kg per day over the recorded window. Forecast date is
+          // when the user would reach their target weight at this pace.
+          let forecastText: string | null = null;
+          let forecastColor = textSecondary;
+          if (profile.targetWeight && recent.length >= 3) {
+            const days = (new Date(recent[recent.length - 1].date).getTime() - new Date(recent[0].date).getTime()) / (1000 * 60 * 60 * 24);
+            const slope = days > 0 ? (last - first) / days : 0; // kg/day
+            const remaining = last - profile.targetWeight; // +ve means need to lose
+            const goingRightWay = (remaining > 0 && slope < 0) || (remaining < 0 && slope > 0) || Math.abs(remaining) < 0.2;
+            if (Math.abs(remaining) < 0.2) {
+              forecastText = `🎯 At target — keep it up`;
+              forecastColor = '#10b981';
+            } else if (Math.abs(slope) < 0.005) {
+              forecastText = 'No clear pace yet — log a few more days';
+            } else if (goingRightWay) {
+              const daysToGoal = Math.abs(remaining / slope);
+              const eta = new Date();
+              eta.setDate(eta.getDate() + Math.round(daysToGoal));
+              forecastText = `On pace → ${profile.targetWeight} kg by ${eta.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+              forecastColor = '#10b981';
+            } else {
+              forecastText = `Trend going wrong way — adjust your plan`;
+              forecastColor = '#ef4444';
+            }
+          }
+
           return (
             <EntranceView delay={180}>
-            <View style={[styles.weightCard, {backgroundColor: cardBg, borderColor}]}>
-              <View style={{flex: 1}}>
-                <Text style={[styles.weightTitle, {color: textPrimary}]}>Weight</Text>
-                <View style={{flexDirection: 'row', alignItems: 'baseline'}}>
-                  <Text style={[styles.weightValue, {color: textPrimary}]}>{last.toFixed(1)}</Text>
-                  <Text style={[styles.weightUnit, {color: textSecondary}]}> kg</Text>
+            <View style={[styles.weightCardV2, {backgroundColor: cardBg, borderColor}]}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                <View style={{flex: 1}}>
+                  <Text style={[styles.weightTitle, {color: textPrimary}]}>Weight</Text>
+                  <View style={{flexDirection: 'row', alignItems: 'baseline'}}>
+                    <Text style={[styles.weightValue, {color: textPrimary}]}>{last.toFixed(1)}</Text>
+                    <Text style={[styles.weightUnit, {color: textSecondary}]}> kg</Text>
+                  </View>
+                  {recent.length >= 2 && (
+                    <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 4}}>
+                      <FontAwesome5 name={trendIcon} size={11} color={trendColor} solid />
+                      <Text style={[styles.weightDelta, {color: trendColor}]}>
+                        {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg over {recent.length}d
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 4}}>
-                  <FontAwesome5 name={trendIcon} size={11} color={trendColor} solid />
-                  <Text style={[styles.weightDelta, {color: trendColor}]}>
-                    {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg over {recent.length}d
-                  </Text>
-                </View>
+                {/* Sparkline (only if 2+ data points) */}
+                {recent.length >= 2 && (
+                  <View style={styles.sparklineWrap}>
+                    {recent.map((entry, i) => {
+                      const h = 4 + Math.round(((entry.weight - minW) / range) * 28);
+                      return (
+                        <View key={entry.date} style={[styles.sparklineBar, { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' }]} />
+                      );
+                    })}
+                  </View>
+                )}
               </View>
-              {/* Sparkline */}
-              <View style={styles.sparklineWrap}>
-                {recent.map((entry, i) => {
-                  const h = 4 + Math.round(((entry.weight - minW) / range) * 28);
-                  return (
-                    <View key={entry.date} style={[styles.sparklineBar, { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' }]} />
-                  );
-                })}
+
+              {/* Forecast text */}
+              {forecastText && (
+                <View style={[styles.weightForecastBox, { backgroundColor: forecastColor + '15', borderColor: forecastColor + '33' }]}>
+                  <Text style={[styles.weightForecastText, { color: forecastColor }]} numberOfLines={2}>{forecastText}</Text>
+                </View>
+              )}
+
+              {/* Inline quick-log */}
+              <View style={styles.weightQuickRow}>
+                <View style={[styles.weightQuickInputWrap, { backgroundColor: c.surfaceMuted, borderColor }]}>
+                  <TextInput
+                    style={[styles.weightQuickInput, { color: textPrimary }]}
+                    keyboardType="numeric"
+                    placeholder={`Log today (${last.toFixed(1)})`}
+                    placeholderTextColor={c.textMuted}
+                    value={quickWeightInput}
+                    onChangeText={setQuickWeightInput}
+                    selectTextOnFocus
+                  />
+                  <Text style={[styles.weightQuickSuffix, { color: textSecondary }]}>kg</Text>
+                </View>
+                <PressableScale
+                  onPress={handleQuickLogWeight}
+                  disabled={isLoggingQuickWeight}
+                  style={[styles.weightQuickBtn, { backgroundColor: palette.primary }]}
+                >
+                  {isLoggingQuickWeight
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <Text style={styles.weightQuickBtnText}>Log</Text>}
+                </PressableScale>
               </View>
             </View>
             </EntranceView>
@@ -628,8 +797,73 @@ export default function DashboardScreen() {
         </LinearGradient>
 
         <EntranceView delay={240}>
-          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
+          {/* Quick-add recents strip — only when viewing today */}
+        {recentFoods.length > 0 && currentDate.toDateString() === new Date().toDateString() && (
+          <EntranceView delay={210}>
+            <Text style={[styles.sectionHeader, {color: textPrimary}]}>Quick add</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickAddRow}>
+              {recentFoods.slice(0, 8).map(f => {
+                const adding = quickAddingId === f.id;
+                return (
+                  <PressableScale
+                    key={f.id}
+                    onPress={() => handleQuickAdd(f)}
+                    disabled={adding}
+                    style={[styles.quickAddChip, { backgroundColor: cardBg, borderColor }]}
+                  >
+                    <View style={[styles.quickAddPlus, { backgroundColor: palette.primary }]}>
+                      {adding
+                        ? <ActivityIndicator size="small" color="#fff" />
+                        : <FontAwesome5 name="plus" size={9} color="#fff" />}
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10, marginRight: 4 }}>
+                      <Text style={[styles.quickAddName, { color: textPrimary }]} numberOfLines={1}>{f.name}</Text>
+                      <Text style={[styles.quickAddSub, { color: textSecondary }]}>{f.baseCalories} kcal · {f.baseQuantity} {f.baseUnit}</Text>
+                    </View>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          </EntranceView>
+        )}
+
+        <Text style={[styles.sectionHeader, {color: textPrimary}]}>Macros</Text>
           <View style={[styles.macrosCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
+            {/* Composite macro-proportion bar — shows what your eaten kcal
+                is actually made of (vs the per-macro bars below which compare
+                to target). Stays empty when nothing is logged. */}
+            {(() => {
+              const pK = (log?.totalProtein || 0) * 4;
+              const cK = (log?.totalCarbs || 0) * 4;
+              const fK = (log?.totalFats || 0) * 9;
+              const total = pK + cK + fK;
+              if (total <= 0) return null;
+              return (
+                <View style={styles.macroPropWrap}>
+                  <Text style={[styles.macroPropLabel, { color: textSecondary }]}>OF YOUR EATEN CALORIES</Text>
+                  <View style={[styles.macroPropBar, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#f1f5f9' }]}>
+                    <View style={{ flex: pK / total, backgroundColor: palette.macroProtein[1] }} />
+                    <View style={{ flex: cK / total, backgroundColor: palette.macroCarbs[1] }} />
+                    <View style={{ flex: fK / total, backgroundColor: palette.macroFats[1] }} />
+                  </View>
+                  <View style={styles.macroPropLegend}>
+                    <View style={styles.macroPropLegendItem}>
+                      <View style={[styles.macroPropDot, { backgroundColor: palette.macroProtein[1] }]} />
+                      <Text style={[styles.macroPropLegendText, { color: textSecondary }]}>{Math.round(pK / total * 100)}% P</Text>
+                    </View>
+                    <View style={styles.macroPropLegendItem}>
+                      <View style={[styles.macroPropDot, { backgroundColor: palette.macroCarbs[1] }]} />
+                      <Text style={[styles.macroPropLegendText, { color: textSecondary }]}>{Math.round(cK / total * 100)}% C</Text>
+                    </View>
+                    <View style={styles.macroPropLegendItem}>
+                      <View style={[styles.macroPropDot, { backgroundColor: palette.macroFats[1] }]} />
+                      <Text style={[styles.macroPropLegendText, { color: textSecondary }]}>{Math.round(fK / total * 100)}% F</Text>
+                    </View>
+                  </View>
+                </View>
+              );
+            })()}
+
             {renderProgressBar('Protein', log?.totalProtein || 0, profile.macroSplit.protein, palette.macroProtein, '#fee2e2')}
             {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, palette.macroCarbs, '#ccfbf1')}
             {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, palette.macroFats, '#fef08a')}
@@ -752,6 +986,44 @@ export default function DashboardScreen() {
         </View>
         <View style={{height: 60}}/>
       </ScrollView>
+
+      {/* Floating Add-food button — bottom-right, just above the tab bar.
+          Shorter path to the most-used action than tapping the bottom tab. */}
+      {currentDate.toDateString() === new Date().toDateString() && (
+        <PressableScale
+          onPress={() => router.push('/(tabs)/add-food')}
+          style={[styles.fab, { backgroundColor: palette.primary, shadowColor: palette.primary }]}
+        >
+          <FontAwesome5 name="plus" size={20} color="#fff" />
+        </PressableScale>
+      )}
+
+      {/* Streak-milestone celebration card — animates in once per crossed
+          threshold (7d / 30d / 100d / 365d). Tap to dismiss. */}
+      {milestoneJustHit !== null && (
+        <Pressable
+          onPress={() => setMilestoneJustHit(null)}
+          style={styles.milestoneOverlay}
+        >
+          <EntranceView duration={420} offsetY={-30}>
+            <LinearGradient
+              colors={[palette.streak, palette.primary]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={styles.milestoneCard}
+            >
+              <FontAwesome5 name="fire" size={36} color="#fff" solid />
+              <Text style={styles.milestoneTitle}>{milestoneJustHit}-day streak!</Text>
+              <Text style={styles.milestoneSub}>
+                {milestoneJustHit === 7   ? 'Full week of hitting your target. Keep it going.'
+               : milestoneJustHit === 30  ? 'A whole month. This is becoming a habit.'
+               : milestoneJustHit === 100 ? '100 days. You\'re elite at this point.'
+               : 'A full year of consistency. Incredible.'}
+              </Text>
+              <Text style={styles.milestoneTap}>Tap to dismiss</Text>
+            </LinearGradient>
+          </EntranceView>
+        </Pressable>
+      )}
 
       <Toast ref={toastRef} />
 
@@ -980,7 +1252,57 @@ const styles = StyleSheet.create({
   streakNumber: { fontSize: 32, fontWeight: '900', letterSpacing: -1 },
   streakLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
 
-  // Weight card
+  // Macro proportion bar
+  macroPropWrap: { marginBottom: 18 },
+  macroPropLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 8 },
+  macroPropBar: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden' },
+  macroPropLegend: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  macroPropLegendItem: { flexDirection: 'row', alignItems: 'center' },
+  macroPropDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+  macroPropLegendText: { fontSize: 11, fontWeight: '800' },
+
+  // Quick-add recents strip
+  quickAddRow: { gap: 10, paddingRight: 8, paddingBottom: 4 },
+  quickAddChip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, minWidth: 200, maxWidth: 240, marginBottom: 14 },
+  quickAddPlus: { width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  quickAddName: { fontSize: 13, fontWeight: '800' },
+  quickAddSub: { fontSize: 11, fontWeight: '600', marginTop: 1 },
+
+  // FAB
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 90,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+
+  // Milestone celebration
+  milestoneOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 30, zIndex: 9000 },
+  milestoneCard: { paddingVertical: 36, paddingHorizontal: 32, borderRadius: 24, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.4, shadowRadius: 24, elevation: 20 },
+  milestoneTitle: { color: '#fff', fontSize: 28, fontWeight: '900', letterSpacing: -0.5, marginTop: 12 },
+  milestoneSub: { color: 'rgba(255,255,255,0.9)', fontSize: 14, fontWeight: '600', marginTop: 8, lineHeight: 20, textAlign: 'center', maxWidth: 240 },
+  milestoneTap: { color: 'rgba(255,255,255,0.65)', fontSize: 11, fontWeight: '700', marginTop: 18, letterSpacing: 0.5 },
+
+  // Weight card v2 (column layout to fit forecast + inline log)
+  weightCardV2: { borderRadius: 24, padding: 18, marginBottom: 25, borderWidth: 1 },
+  weightForecastBox: { marginTop: 14, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
+  weightForecastText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  weightQuickRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
+  weightQuickInputWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12 },
+  weightQuickInput: { flex: 1, paddingVertical: 10, fontSize: 14, fontWeight: '700' },
+  weightQuickSuffix: { fontSize: 12, fontWeight: '700', marginLeft: 6 },
+  weightQuickBtn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, marginLeft: 8, minWidth: 56, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
+  weightQuickBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+
+  // Weight card (legacy — keep so old refs don't break)
   weightCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 24, padding: 18, marginBottom: 25, borderWidth: 1 },
   weightTitle: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
   weightValue: { fontSize: 28, fontWeight: '900', letterSpacing: -1 },

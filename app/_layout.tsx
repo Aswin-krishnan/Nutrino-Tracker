@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { View, Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { getAuthState, getProfile } from '../src/utils/storage';
-import { ThemeProvider } from '../src/context/ThemeContext';
+import { ThemeProvider, usePalette } from '../src/context/ThemeContext';
 import { DateProvider } from '../src/context/DateContext';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
@@ -128,31 +128,56 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <DateProvider>
-          <View style={{ flex: 1 }}>
-            <StatusBar style="light" backgroundColor="transparent" translucent={true} />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: 'fade',
-                animationDuration: 220,
-                // Match the dark theme's deepest background so navigation
-                // transitions never flash white between screens.
-                contentStyle: { backgroundColor: '#020617' },
-              }}
-            />
-
-            {showAnimatedSplash && (
-              <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
-                <Animated.Image
-                  source={require('../assets/splash-icon.png')}
-                  style={[styles.splashImage, { transform: [{ scale: scaleAnim }] }]}
-                />
-              </Animated.View>
-            )}
-          </View>
+          <NavigationShell
+            showAnimatedSplash={showAnimatedSplash}
+            fadeAnim={fadeAnim}
+            scaleAnim={scaleAnim}
+          />
         </DateProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * The Stack lives inside the providers so we can pull the active palette and
+ * use it for the screen-content background. Without this, light-mode users
+ * would see a momentary white flash between screens (because the navigator's
+ * default contentStyle is white) and dark-mode users would see a hardcoded
+ * navy that didn't match palettes like Mango Sunset or Indigo Pulse.
+ */
+function NavigationShell({
+  showAnimatedSplash,
+  fadeAnim,
+  scaleAnim,
+}: {
+  showAnimatedSplash: boolean;
+  fadeAnim: Animated.Value;
+  scaleAnim: Animated.Value;
+}) {
+  const { palette, theme } = usePalette();
+  const navBg = palette[theme].background[0];
+  return (
+    <View style={{ flex: 1, backgroundColor: navBg }}>
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} backgroundColor="transparent" translucent={true} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'fade',
+          animationDuration: 180,
+          contentStyle: { backgroundColor: navBg },
+        }}
+      />
+
+      {showAnimatedSplash && (
+        <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
+          <Animated.Image
+            source={require('../assets/splash-icon.png')}
+            style={[styles.splashImage, { transform: [{ scale: scaleAnim }] }]}
+          />
+        </Animated.View>
+      )}
+    </View>
   );
 }
 

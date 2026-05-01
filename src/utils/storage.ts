@@ -13,6 +13,7 @@ const SYNC_STATUS_KEY = '@nutrino_sync_status';
 const RECENTS_KEY = '@nutrino_recents';   // last N template ids logged
 const RECENTS_MAX = 10;
 const WEIGHTS_KEY = '@nutrino_weights';   // sorted-by-date weight history
+const MILESTONE_KEY = '@nutrino_streak_milestone'; // highest streak the user has been celebrated for
 
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
@@ -366,12 +367,20 @@ export const deleteCustomFoodTemplate = async (templateId: string): Promise<void
 // overwrites the same date's value. Mirrored to Firestore at
 // /users/{uid}/weights/{YYYY-MM-DD} so it follows the same per-user rules.
 
-export const getWeightHistory = async (): Promise<WeightEntry[]> => {
+/**
+ * Read weight history.
+ *
+ * @param opts.localOnly  Skip the Firestore fallback. Used on pull-to-refresh
+ *                        so a cold cache + slow network don't stall the
+ *                        refresh spinner. Cold start (no `localOnly`) still
+ *                        falls back to Firestore once and caches the result.
+ */
+export const getWeightHistory = async (opts?: { localOnly?: boolean }): Promise<WeightEntry[]> => {
   try {
     const v = await AsyncStorage.getItem(WEIGHTS_KEY);
     if (v) return JSON.parse(v) as WeightEntry[];
 
-    if (auth.currentUser) {
+    if (!opts?.localOnly && auth.currentUser) {
       const snap = await getDocs(collection(db, 'users', auth.currentUser.uid, 'weights'));
       if (!snap.empty) {
         const entries = snap.docs
@@ -410,20 +419,48 @@ export const saveWeightEntry = async (weight: number, date: string = getLocalDat
 // ────────────────────────── Streaks ──────────────────────────
 // A "streak day" = the user logged something AND landed within ±15% of
 // their kcal target. We compute by walking backward from today, stopping
-// at the first day that breaks the rule. Cheap to compute on dashboard.
+// at the first day that breaks the rule.
+//
+// IMPORTANT: this is read on every pull-to-refresh, so it MUST stay fast.
+// Earlier versions called `getDailyLog` (which falls back to Firestore on
+// cache miss), turning the streak walk into N round-trips and blocking the
+// pull-to-refresh spinner for several seconds. The fast path below reads
+// AsyncStorage directly and limits the window to 60 days.
+
+// ────────────────────────── Streak milestones ──────────────────────────
+// Track the highest streak the user has been celebrated for, so we only
+// show the 7d / 30d / 100d milestone card once each.
+
+export const getLastSeenStreakMilestone = async (): Promise<number> => {
+  try {
+    const v = await AsyncStorage.getItem(MILESTONE_KEY);
+    return v ? parseInt(v) : 0;
+  } catch { return 0; }
+};
+
+export const setLastSeenStreakMilestone = async (n: number): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(MILESTONE_KEY, n.toString());
+  } catch {}
+};
 
 export const computeKcalStreak = async (targetCalories: number): Promise<number> => {
   if (!targetCalories || targetCalories <= 0) return 0;
   const lo = targetCalories * 0.85;
   const hi = targetCalories * 1.15;
-  // Walk back up to 365 days; stops at first miss.
-  const dates = getRecentDateStrings(365).reverse(); // newest -> oldest
+  const dates = getRecentDateStrings(60).reverse(); // newest -> oldest
   let streak = 0;
   for (const d of dates) {
-    const log = await getDailyLog(d);
-    const kcal = log?.totalCalories ?? 0;
-    if (kcal >= lo && kcal <= hi) streak++;
-    else break;
+    try {
+      const v = await AsyncStorage.getItem(`${LOGS_KEY}${d}`);
+      if (!v) break; // missing day breaks the streak
+      const log = JSON.parse(v) as DailyLog;
+      const kcal = log?.totalCalories ?? 0;
+      if (kcal >= lo && kcal <= hi) streak++;
+      else break;
+    } catch {
+      break;
+    }
   }
   return streak;
 };

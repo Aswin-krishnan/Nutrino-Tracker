@@ -90,6 +90,8 @@ export default function AddFoodScreen() {
 
   const [isLogging, setIsLogging] = useState(false);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
+  /** Active search filter — narrows the result list. */
+  const [searchFilter, setSearchFilter] = useState<'all' | 'highProtein' | 'lowCarb' | 'lowKcal' | 'mine'>('all');
 
   // Toast (success/error feedback)
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
@@ -265,12 +267,22 @@ export default function AddFoodScreen() {
     ]);
   };
 
-  // Search results — fuzzy scored, ranked best-first. Tolerates typos like
-  // "muslblz" → "MuscleBlaze" via subsequence matching.
-  const results = useMemo(
-    () => searchQuery.trim() ? searchFoods(allFoods, searchQuery) : allFoods,
-    [allFoods, searchQuery]
-  );
+  // Search results — fuzzy scored + filter chip applied. Filters operate on
+  // per-baseQuantity values (so "high protein" means high relative to the
+  // food's stated serving, not per 100g universally).
+  const results = useMemo(() => {
+    let pool = searchQuery.trim() ? searchFoods(allFoods, searchQuery) : allFoods;
+    if (searchFilter === 'highProtein') {
+      pool = pool.filter(f => (f.baseProtein / Math.max(1, f.baseQuantity)) >= 0.15 || f.baseProtein >= 18);
+    } else if (searchFilter === 'lowCarb') {
+      pool = pool.filter(f => (f.baseCarbs / Math.max(1, f.baseQuantity)) <= 0.10 || f.baseCarbs <= 10);
+    } else if (searchFilter === 'lowKcal') {
+      pool = pool.filter(f => f.baseCalories < 200);
+    } else if (searchFilter === 'mine') {
+      pool = pool.filter(f => f.id.startsWith('custom_'));
+    }
+    return pool;
+  }, [allFoods, searchQuery, searchFilter]);
 
   const isCustom = (id: string) => id.startsWith('custom_');
 
@@ -318,7 +330,37 @@ export default function AddFoodScreen() {
                     )}
                   </View>
 
-                  {searchQuery.length === 0 && recentFoods.length > 0 && (
+                  {/* Filter chips — narrow results without re-typing the query */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+                    {([
+                      { key: 'all',         label: 'All' },
+                      { key: 'highProtein', label: 'High protein' },
+                      { key: 'lowCarb',     label: 'Low carb' },
+                      { key: 'lowKcal',     label: '< 200 kcal' },
+                      { key: 'mine',        label: 'My foods' },
+                    ] as const).map(f => {
+                      const active = searchFilter === f.key;
+                      return (
+                        <PressableScale
+                          key={f.key}
+                          onPress={() => setSearchFilter(f.key)}
+                          style={[
+                            styles.filterChip,
+                            {
+                              borderColor: active ? palette.primary : borderColor,
+                              backgroundColor: active ? palette.primary + '1f' : 'transparent',
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.filterChipText, { color: active ? palette.primary : textSecondary, fontWeight: active ? '900' : '700' }]}>
+                            {f.label}
+                          </Text>
+                        </PressableScale>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {searchQuery.length === 0 && recentFoods.length > 0 && searchFilter === 'all' && (
                     <View style={{marginTop: 5}}>
                       <View style={styles.recentHeaderRow}>
                         <Text style={[styles.recentHeader, {color: textSecondary, marginBottom: 0}]}>RECENTLY LOGGED</Text>
@@ -349,7 +391,7 @@ export default function AddFoodScreen() {
                     </View>
                   )}
 
-                  {searchQuery.length === 0 && customFoods.length > 0 && (
+                  {searchQuery.length === 0 && customFoods.length > 0 && searchFilter === 'all' && (
                     <View style={{marginTop: 15}}>
                       <Text style={[styles.recentHeader, {color: textSecondary}]}>YOUR CUSTOM FOODS</Text>
                       {customFoods.map(f => (
@@ -369,7 +411,7 @@ export default function AddFoodScreen() {
                     </View>
                   )}
 
-                  {searchQuery.length > 0 && results.map(f => (
+                  {(searchQuery.length > 0 || searchFilter !== 'all') && results.map(f => (
                     <View key={f.id} style={[styles.resultItem, {borderColor, flexDirection: 'row', alignItems: 'center'}]}>
                       <TouchableOpacity style={{flex: 1}} onPress={() => handleSelectTemplate(f)}>
                         <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
@@ -388,7 +430,7 @@ export default function AddFoodScreen() {
                     </View>
                   ))}
 
-                  {searchQuery.length > 0 && results.length === 0 && (
+                  {(searchQuery.length > 0 || searchFilter !== 'all') && results.length === 0 && (
                     <View style={{paddingVertical: 30, alignItems: 'center'}}>
                       <Text style={{color: textSecondary, fontSize: 14, marginBottom: 12}}>No matches. Add it as a custom food?</Text>
                       <TouchableOpacity onPress={() => { setCName(searchQuery); setMode('create'); }}>
@@ -761,6 +803,11 @@ const styles = StyleSheet.create({
   // Macro consistency check banner
   macroCheckRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, marginTop: 6 },
   macroCheckText: { fontSize: 12, fontWeight: '700', flex: 1 },
+
+  // Search filter chips (above results)
+  filterChipsRow: { flexDirection: 'row', gap: 8, paddingRight: 8, marginBottom: 14 },
+  filterChip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5 },
+  filterChipText: { fontSize: 12 },
 
   // Custom-food unit chips
   unitChipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 8, marginBottom: 16, marginTop: 6 },
