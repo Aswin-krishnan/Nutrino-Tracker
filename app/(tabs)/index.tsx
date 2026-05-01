@@ -672,16 +672,24 @@ export default function DashboardScreen() {
                   <TouchableOpacity onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
                     <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => {
-                     setEditingFood({
+                  <TouchableOpacity onPress={async () => {
+                     // Save directly with the freshly-computed values instead of
+                     // round-tripping through state. The previous setEditingFood
+                     // + setTimeout(saveFoodEdits) pattern hit a stale-closure
+                     // bug where saveFoodEdits captured the OLD editingFood from
+                     // its render, so totals never updated.
+                     const updated: FoodItem = {
                        ...editingFood,
                        quantity: parseFloat(tempQuantity) || 0,
                        calories: projectedKcal,
                        protein: projectedPro,
                        carbs: projectedCarb,
-                       fats: projectedFat
-                     });
-                     setTimeout(saveFoodEdits, 100);
+                       fats: projectedFat,
+                     };
+                     const dateStr = getLocalDateString(currentDate);
+                     await updateFoodInLog(dateStr, updated);
+                     setEditingFood(null);
+                     loadData();
                   }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
                     <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save</Text>
                   </TouchableOpacity>

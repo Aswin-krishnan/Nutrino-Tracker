@@ -8,6 +8,7 @@ import {
   deleteCustomFoodTemplate,
   getRecentTemplateIds,
   pushRecentTemplateId,
+  clearRecentTemplateIds,
 } from '../../src/utils/storage';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
 import { LOCAL_FOOD_DB, searchFoods } from '../../src/utils/foodDatabase';
@@ -260,7 +261,23 @@ export default function AddFoodScreen() {
 
                   {searchQuery.length === 0 && recentFoods.length > 0 && (
                     <View style={{marginTop: 5}}>
-                      <Text style={[styles.recentHeader, {color: textSecondary}]}>RECENTLY LOGGED</Text>
+                      <View style={styles.recentHeaderRow}>
+                        <Text style={[styles.recentHeader, {color: textSecondary, marginBottom: 0}]}>RECENTLY LOGGED</Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            Alert.alert('Clear recents?', 'This only clears the recently-logged shortcut list. Your meal log is unaffected.', [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Clear', style: 'destructive', onPress: async () => {
+                                  await clearRecentTemplateIds();
+                                  setRecentIds([]);
+                              }},
+                            ]);
+                          }}
+                          style={styles.clearRecentsBtn}
+                        >
+                          <Text style={styles.clearRecentsText}>Clear</Text>
+                        </TouchableOpacity>
+                      </View>
                       {recentFoods.map(f => (
                         <TouchableOpacity key={f.id} style={[styles.resultItem, {borderColor}]} onPress={() => handleSelectTemplate(f)}>
                           <View style={{flex: 1}}>
@@ -518,6 +535,9 @@ const styles = StyleSheet.create({
   formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', color: '#1e293b', width: 100, textAlign: 'center' },
   mathNote: { fontSize: 12, fontStyle: 'italic', marginBottom: 25, paddingHorizontal: 5, marginTop: 2, lineHeight: 18 },
   recentHeader: { fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 10, marginTop: 5 },
+  recentHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 5 },
+  clearRecentsBtn: { paddingVertical: 4, paddingHorizontal: 8 },
+  clearRecentsText: { fontSize: 11, fontWeight: '800', color: '#ef4444', letterSpacing: 0.3 },
   unitSmallBtn: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.1)' },
   unitSmallBtnActive: { backgroundColor: '#3b82f6', borderColor: '#2563eb' },
   unitSmallBtnText: { fontSize: 9, fontWeight: '900', color: '#64748b' },

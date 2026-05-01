@@ -339,6 +339,14 @@ export const pushRecentTemplateId = async (templateId: string): Promise<void> =>
   }
 };
 
+export const clearRecentTemplateIds = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(RECENTS_KEY);
+  } catch (e) {
+    console.error('Failed to clear recent template ids', e);
+  }
+};
+
 export const deleteCustomFoodTemplate = async (templateId: string): Promise<void> => {
   try {
     const currentList = await getCustomFoodTemplates();
