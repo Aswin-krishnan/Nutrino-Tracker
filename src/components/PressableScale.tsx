@@ -1,16 +1,15 @@
 import React, { useRef } from 'react';
-import { Animated, Pressable, StyleProp, ViewStyle, GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, StyleProp, ViewStyle, GestureResponderEvent } from 'react-native';
 
 /**
- * A button-like wrapper that scales down on press and fades slightly,
- * giving the "Apple-feel" tactile response without needing native haptics.
+ * Button-like wrapper that scales down on press and fades slightly.
  *
- * Usage:
- *   <PressableScale onPress={...} style={styles.cta}>
- *     <Text>Add to log</Text>
- *   </PressableScale>
- *
- * Drop-in replacement for TouchableOpacity in high-traffic CTAs.
+ * Layout is preserved by putting the user's `style` on the OUTER Animated.View
+ * (which participates in flex layout normally), and overlaying an absolutely-
+ * filled Pressable AFTER the children so it captures all taps without
+ * breaking the visual stacking. Earlier versions put `style` on Animated.View
+ * inside Pressable, which broke `flex: 1` in flex rows because Pressable
+ * itself shrunk to content size.
  */
 interface PressableScaleProps {
   onPress?: (e: GestureResponderEvent) => void;
@@ -44,17 +43,20 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
   };
 
   return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      disabled={disabled}
-      onPressIn={() => press(scaleTo, fadeTo)}
-      onPressOut={() => press(1, 1)}
-      hitSlop={hitSlop}
-    >
-      <Animated.View style={[style, { transform: [{ scale }], opacity: disabled ? 0.5 : opacity }]}>
-        {children}
-      </Animated.View>
-    </Pressable>
+    <Animated.View style={[style, { transform: [{ scale }], opacity: disabled ? 0.5 : opacity }]}>
+      {children}
+      <Pressable
+        onPress={onPress}
+        onLongPress={onLongPress}
+        disabled={disabled}
+        onPressIn={() => press(scaleTo, fadeTo)}
+        onPressOut={() => press(1, 1)}
+        hitSlop={hitSlop}
+        // Absolute overlay catches taps anywhere on the visible button area
+        // without affecting children's layout. Rendering AFTER children means
+        // it sits on top in the stacking order.
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
   );
 };

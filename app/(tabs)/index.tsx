@@ -43,6 +43,7 @@ export default function DashboardScreen() {
   const [showPicker, setShowPicker] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const dayStripRef = useRef<ScrollView>(null);
 
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [tempQuantity, setTempQuantity] = useState('');
@@ -122,9 +123,23 @@ export default function DashboardScreen() {
     }
   };
 
+  // Clear log/water immediately when the user switches to a different date,
+  // so the dashboard never displays the previous date's totals while the
+  // new date's data is still loading. (And if the new date has no log at
+  // all, the user sees 0 right away instead of the prior date's number.)
+  useEffect(() => {
+    setLog(null);
+    setWater(0);
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentDate]);
+
+  // Refresh on tab focus too, so logging a meal in Add Food and switching
+  // back to Dashboard shows fresh totals without a manual pull-to-refresh.
   useFocusEffect(
     useCallback(() => {
       loadData();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentDate])
   );
 
@@ -306,10 +321,13 @@ export default function DashboardScreen() {
   const targetWater = profile.waterGoal || 8;
   const waterAchieved = water >= targetWater;
 
+  const isViewingToday = currentDate.toDateString() === new Date().toDateString();
   const kcalDiff = profile.targetCalories - consumedCal;
-  const kcalRemainingText = kcalDiff >= 0 
-    ? `${kcalDiff} kcal remaining today` 
-    : `Over target by ${Math.abs(kcalDiff)} kcal`;
+  const kcalRemainingText = consumedCal === 0
+    ? (isViewingToday ? 'No meals logged today' : 'No meals logged this day')
+    : isViewingToday
+      ? (kcalDiff >= 0 ? `${kcalDiff} kcal remaining today` : `Over target by ${Math.abs(kcalDiff)} kcal`)
+      : (kcalDiff >= 0 ? `${kcalDiff} kcal under target` : `Over target by ${Math.abs(kcalDiff)} kcal`);
 
   let projectedKcal = 0;
   let projectedPro = 0;
@@ -370,10 +388,15 @@ export default function DashboardScreen() {
             Calendar icon opens the full picker for going further back. */}
         <View style={styles.dayStripRow}>
           <ScrollView
+            ref={dayStripRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.dayStripScroll}
-            ref={(ref) => { /* could auto-scroll to today; native default is fine */ }}
+            style={{ flex: 1 }}
+            // When the strip first lays out, scroll to the end so today is
+            // visible (today is always the right-most chip). Without this on
+            // narrow phones the latest few days clip off-screen.
+            onContentSizeChange={() => dayStripRef.current?.scrollToEnd({ animated: false })}
           >
             {(() => {
               const days: Date[] = [];
@@ -456,8 +479,16 @@ export default function DashboardScreen() {
 
               <View style={styles.heroRow}>
                 <View style={{flex: 1}}>
-                  <Text style={styles.heroTitle}>{goalHit ? 'GOAL HIT 🎯' : 'CALORIES TODAY'}</Text>
-                  <AnimatedNumber value={consumedCal} style={styles.heroValue} />
+                  <Text style={styles.heroTitle}>
+                    {goalHit
+                      ? 'GOAL HIT 🎯'
+                      : (currentDate.toDateString() === new Date().toDateString()
+                        ? 'CALORIES TODAY'
+                        : 'CALORIES • ' + currentDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase())}
+                  </Text>
+                  {/* Re-key on date so the counter snaps to the new value
+                      instead of animating from the previous day's total. */}
+                  <AnimatedNumber key={getLocalDateString(currentDate)} value={consumedCal} style={styles.heroValue} />
                   <Text style={styles.heroTarget}>of {profile.targetCalories} kcal • {Math.round(calPercent)}% of target</Text>
                 </View>
                 <View style={styles.heroIconWrap}>
@@ -601,7 +632,7 @@ export default function DashboardScreen() {
 
          <EntranceView delay={300}>
          <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionHeader, {color: textPrimary}]}>Today's meals</Text>
+          <Text style={[styles.sectionHeader, {color: textPrimary}]}>{isViewingToday ? "Today's meals" : 'Meals'}</Text>
           {log && log.foods.length > 0 && (
             <TouchableOpacity
               onPress={() => {
@@ -634,12 +665,20 @@ export default function DashboardScreen() {
               <View style={[styles.emptyIconCircle, { backgroundColor: palette.primary + '22' }]}>
                 <FontAwesome5 name="utensils" size={20} color={palette.primary} />
               </View>
-              <Text style={[styles.emptyTitle, {color: textPrimary}]}>Nothing logged yet</Text>
-              <Text style={[styles.emptyBody, {color: textSecondary}]}>Add a meal to start tracking your day.</Text>
-              <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={[styles.emptyCta, { backgroundColor: palette.primary }]}>
-                <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
-                <Text style={styles.emptyCtaText}>Add your first meal</Text>
-              </PressableScale>
+              <Text style={[styles.emptyTitle, {color: textPrimary}]}>
+                {isViewingToday ? 'Nothing logged yet' : 'No meals logged'}
+              </Text>
+              <Text style={[styles.emptyBody, {color: textSecondary}]}>
+                {isViewingToday
+                  ? 'Add a meal to start tracking your day.'
+                  : 'Nothing was logged for this day.'}
+              </Text>
+              {isViewingToday && (
+                <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={[styles.emptyCta, { backgroundColor: palette.primary, flexDirection: 'row', alignItems: 'center' }]}>
+                  <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
+                  <Text style={styles.emptyCtaText}>Add your first meal</Text>
+                </PressableScale>
+              )}
             </View>
           ) : (
             visibleMeals.map((mealKey, mealIdx) => {
@@ -744,7 +783,7 @@ export default function DashboardScreen() {
                 </View>
 
                 <View style={styles.modalActionRow}>
-                  <PressableScale onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
+                  <PressableScale onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444', flexDirection: 'row', justifyContent: 'center'}]}>
                     <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete</Text>
                   </PressableScale>
                   <PressableScale
@@ -752,6 +791,7 @@ export default function DashboardScreen() {
                     onPress={async () => {
                       if (isSavingEdit) return;
                       setIsSavingEdit(true);
+                      let succeeded = false;
                       try {
                         const updated: FoodItem = {
                           ...editingFood,
@@ -763,12 +803,19 @@ export default function DashboardScreen() {
                         };
                         const dateStr = getLocalDateString(currentDate);
                         await updateFoodInLog(dateStr, updated);
-                        setEditingFood(null);
-                        await loadData();
+                        succeeded = true;
                       } finally {
+                        // Stop the spinner immediately. loadData (which can be
+                        // slow if Firestore is sluggish) runs fire-and-forget
+                        // so the modal closes and the spinner resets right away
+                        // — the dashboard refreshes a moment later.
                         setIsSavingEdit(false);
+                        if (succeeded) {
+                          setEditingFood(null);
+                          loadData();
+                        }
                       }
-                   }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
+                   }} style={[styles.modalBtn, {backgroundColor: palette.primary, flexDirection: 'row', justifyContent: 'center'}]}>
                     {isSavingEdit
                       ? <ActivityIndicator size="small" color="#fff" />
                       : <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save</Text>
