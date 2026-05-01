@@ -19,6 +19,7 @@ import { useDate } from '../../src/context/DateContext';
 import { useFocusEffect } from 'expo-router';
 import { EntranceView } from '../../src/components/EntranceView';
 import { PressableScale } from '../../src/components/PressableScale';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
   { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
@@ -40,6 +41,7 @@ export default function AddFoodScreen() {
 
   const { selectedDate } = useDate();
   const logDate = useMemo(() => getLocalDateString(selectedDate), [selectedDate]);
+  const insets = useSafeAreaInsets();
 
   // Custom templates + recents
   const [customFoods, setCustomFoods] = useState<CustomFoodTemplate[]>([]);
@@ -231,7 +233,7 @@ export default function AddFoodScreen() {
   return (
     <LinearGradient colors={bgColors} style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]} keyboardShouldPersistTaps="handled">
 
           <EntranceView>
             <View style={styles.headerBlock}>

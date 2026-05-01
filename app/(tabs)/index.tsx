@@ -12,6 +12,7 @@ import { AnimatedProgressBar } from '../../src/components/AnimatedProgressBar';
 import { PressableScale } from '../../src/components/PressableScale';
 import { Toast, ToastHandle } from '../../src/components/Toast';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -40,6 +41,7 @@ export default function DashboardScreen() {
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [tempQuantity, setTempQuantity] = useState('');
@@ -274,7 +276,7 @@ export default function DashboardScreen() {
   if (!initialLoadDone) {
     return (
       <LinearGradient colors={bgColors} style={styles.container}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
           <Shimmer style={[styles.skelLine, { width: '40%', height: 14, marginBottom: 24 }]} />
           <Shimmer style={[styles.skelLine, { width: '60%', height: 36, marginBottom: 32 }]} />
           <Shimmer style={[styles.skelBlock, { height: 160, marginBottom: 24 }]} />
@@ -357,9 +359,9 @@ export default function DashboardScreen() {
         />
       )}
 
-      <ScrollView 
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" />}
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" progressViewOffset={insets.top} />}
       >
         {/* 7-day strip — last 7 days as tappable chips, today on the right.
             Calendar icon opens the full picker for going further back. */}

@@ -9,6 +9,7 @@ import { calculateProfileTargets } from '../src/utils/calculations';
 import { UserProfile, Gender, GoalType, ActivityLevel } from '../src/types';
 import { tokens, colorsFor } from '../src/theme/tokens';
 import { EntranceView } from '../src/components/EntranceView';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
  * 3-step onboarding shown to first-time users (no saved profile yet).
@@ -25,6 +26,7 @@ export default function OnboardingScreen() {
   const c = colorsFor(theme);
 
   const [step, setStep] = useState(0);
+  const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [weight, setWeight] = useState('');
   const [height, setHeight] = useState('');
@@ -67,7 +69,7 @@ export default function OnboardingScreen() {
   return (
     <LinearGradient colors={c.background} style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex: 1}}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 24 }]} keyboardShouldPersistTaps="handled">
           {/* Step indicator */}
           <View style={styles.dotsRow}>
             {[0, 1, 2].map(i => (
@@ -173,7 +175,7 @@ export default function OnboardingScreen() {
         </ScrollView>
 
         {/* Bottom action bar */}
-        <View style={[styles.actionBar, {borderTopColor: c.border, backgroundColor: c.surface}]}>
+        <View style={[styles.actionBar, {borderTopColor: c.border, backgroundColor: c.surface, paddingBottom: 16 + insets.bottom}]}>
           {step > 0 ? (
             <TouchableOpacity onPress={goBack} style={styles.backBtn}>
               <Text style={[styles.backBtnText, {color: c.textSecondary}]}>Back</Text>

@@ -8,6 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -124,31 +125,33 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider>
-      <DateProvider>
-        <View style={{ flex: 1 }}>
-          <StatusBar style="light" backgroundColor="transparent" translucent={true} />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              // Softer screen transitions — fades feel more "premium" than the
-              // default platform pop-in, especially for the login → tabs hop.
-              animation: 'fade',
-              animationDuration: 220,
-            }}
-          />
-          
-          {showAnimatedSplash && (
-            <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
-              <Animated.Image 
-                source={require('../assets/splash-icon.png')} 
-                style={[styles.splashImage, { transform: [{ scale: scaleAnim }] }]} 
-              />
-            </Animated.View>
-          )}
-        </View>
-      </DateProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <DateProvider>
+          <View style={{ flex: 1 }}>
+            <StatusBar style="light" backgroundColor="transparent" translucent={true} />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                // Softer screen transitions — fades feel more "premium" than the
+                // default platform pop-in, especially for the login → tabs hop.
+                animation: 'fade',
+                animationDuration: 220,
+              }}
+            />
+
+            {showAnimatedSplash && (
+              <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
+                <Animated.Image
+                  source={require('../assets/splash-icon.png')}
+                  style={[styles.splashImage, { transform: [{ scale: scaleAnim }] }]}
+                />
+              </Animated.View>
+            )}
+          </View>
+        </DateProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 

@@ -7,6 +7,7 @@ import { tokens } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
 import { AnimatedNumber } from '../../src/components/AnimatedNumber';
 import { PressableScale } from '../../src/components/PressableScale';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
@@ -36,6 +37,7 @@ export default function ProfileScreen() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isLoggingWeight, setIsLoggingWeight] = useState(false);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   // Theme configuration
   const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f0fdfa', '#f8fafc', '#e2e8f0']) as readonly [string, string, ...string[]];
@@ -180,7 +182,7 @@ export default function ProfileScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
         
         <EntranceView>
           <View style={styles.headerBlock}>

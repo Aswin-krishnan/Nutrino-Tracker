@@ -9,6 +9,7 @@ import { auth } from '../src/config/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
 import { EntranceView } from '../src/components/EntranceView';
 import { PressableScale } from '../src/components/PressableScale';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -19,6 +20,7 @@ export default function LoginScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const mapAuthError = (code: string) => {
     switch (code) {
@@ -124,7 +126,7 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1, width: '100%' }}
       >
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }} showsVerticalScrollIndicator={false}>
           <EntranceView duration={500} offsetY={24}>
             <Image source={require('../assets/icon.png')} style={styles.logo} />
           </EntranceView>
