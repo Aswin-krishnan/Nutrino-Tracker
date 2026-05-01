@@ -12,6 +12,7 @@ import { AnimatedProgressBar } from '../../src/components/AnimatedProgressBar';
 import { PressableScale } from '../../src/components/PressableScale';
 import { Toast, ToastHandle } from '../../src/components/Toast';
 import { useRouter } from 'expo-router';
+import { MEAL_OPTIONS } from '../../src/utils/meals';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 import { FontAwesome5 } from '@expo/vector-icons';
@@ -49,6 +50,9 @@ export default function DashboardScreen() {
 
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [tempQuantity, setTempQuantity] = useState('');
+  // Track the meal slot inside the edit modal so users can fix
+  // "I added this to dinner but meant snack" without deleting the entry.
+  const [editingMealType, setEditingMealType] = useState<MealType>('snack');
 
   // Bulk Selection
   const [isSelectionMode, setIsSelectionMode] = useState(false);
@@ -710,6 +714,7 @@ export default function DashboardScreen() {
                           } else {
                             setEditingFood(food);
                             setTempQuantity(food.quantity.toString());
+                            setEditingMealType((food.mealType as MealType) || 'snack');
                           }
                         }}
                         style={[
@@ -755,8 +760,39 @@ export default function DashboardScreen() {
           <Modal transparent animationType="fade">
             <View style={styles.modalBackdrop}>
               <View style={[styles.modalBox, {backgroundColor: isDark ? '#0f172a' : '#fff', borderWidth: 1, borderColor: borderColor}]}>
-                <Text style={[styles.modalTitle, {color: textPrimary}]}>Adjust quantity</Text>
+                <Text style={[styles.modalTitle, {color: textPrimary}]}>Edit entry</Text>
                 <Text style={[styles.modalSubtitle, {color: textSecondary}]} numberOfLines={2}>{editingFood.name}</Text>
+
+                {/* Meal-type chips — fix wrong-meal-slot mistakes without re-logging */}
+                <Text style={[styles.editMealLabel, {color: textSecondary}]}>Meal</Text>
+                <View style={styles.editMealRow}>
+                  {MEAL_OPTIONS.map(({ key, label, icon }) => {
+                    const active = editingMealType === key;
+                    return (
+                      <PressableScale
+                        key={key}
+                        onPress={() => setEditingMealType(key)}
+                        style={[
+                          styles.editMealChip,
+                          {
+                            borderColor: active ? palette.primary : borderColor,
+                            backgroundColor: active ? palette.primary + '1f' : 'transparent',
+                          },
+                        ]}
+                      >
+                        <FontAwesome5
+                          name={icon}
+                          size={11}
+                          color={active ? palette.primary : textSecondary}
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={[styles.editMealChipText, { color: active ? palette.primary : textSecondary, fontWeight: active ? '900' : '700' }]}>
+                          {label}
+                        </Text>
+                      </PressableScale>
+                    );
+                  })}
+                </View>
 
                 <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: isDark?'rgba(59, 130, 246, 0.2)':'#eff6ff', padding: 15, borderRadius: 16, marginBottom: 15}}>
                    <Text style={{flex: 1, fontSize: 14, fontWeight: '800', color: isDark? '#93c5fd' : '#1e3a8a'}}>Quantity ({editingFood.quantityUnit})</Text>
@@ -802,6 +838,7 @@ export default function DashboardScreen() {
                           protein: projectedPro,
                           carbs: projectedCarb,
                           fats: projectedFat,
+                          mealType: editingMealType,
                         };
                         const dateStr = getLocalDateString(currentDate);
                         await updateFoodInLog(dateStr, updated);
@@ -923,7 +960,11 @@ const styles = StyleSheet.create({
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalBox: { borderRadius: 24, padding: 25, width: '100%', shadowColor: '#000', shadowOffset: {height: 10, width: 0}, shadowOpacity: 0.3, shadowRadius: 20, elevation: 10 },
   modalTitle: { fontSize: 24, fontWeight: '900', marginBottom: 4, letterSpacing: -0.5 },
-  modalSubtitle: { fontSize: 14, fontWeight: '600', marginBottom: 18 },
+  modalSubtitle: { fontSize: 14, fontWeight: '600', marginBottom: 14 },
+  editMealLabel: { fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 },
+  editMealRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  editMealChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
+  editMealChipText: { fontSize: 12 },
 
   syncBanner: { backgroundColor: '#dc2626', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 12, marginBottom: 16 },
   syncBannerText: { color: '#fff', fontSize: 13, fontWeight: '700', flex: 1 },

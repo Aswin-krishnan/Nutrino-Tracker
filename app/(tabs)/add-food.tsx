@@ -21,13 +21,7 @@ import { EntranceView } from '../../src/components/EntranceView';
 import { PressableScale } from '../../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
-
-const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
-  { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
-  { key: 'lunch',     label: 'Lunch',     icon: 'utensils' },
-  { key: 'dinner',    label: 'Dinner',    icon: 'moon' },
-  { key: 'snack',     label: 'Snack',     icon: 'cookie-bite' },
-];
+import { MEAL_OPTIONS } from '../../src/utils/meals';
 
 /**
  * Unit presets for the Create-Custom-Food form.
@@ -79,17 +73,17 @@ export default function AddFoodScreen() {
   const [mealType, setMealType] = useState<MealType>(guessMealType());
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
 
-  // Custom food form state
+  // Custom food form state. Macros start as empty strings so the placeholder
+  // "0" shows but vanishes the moment the user types — without this, the
+  // user had to manually delete the leading 0 every time.
   const [cName, setCName] = useState('');
   const [cQty, setCQty]   = useState('100');
   const [cUnit, setCUnit] = useState('grams');
-  /** Optional: grams in 1 unit when `cUnit` is piece-like. Lets users later
-   *  log the food in either grams or the unit interchangeably. */
   const [cGramsPerPiece, setCGramsPerPiece] = useState('');
-  const [cKcal, setCKcal] = useState('0');
-  const [cPro, setCPro]   = useState('0');
-  const [cCarb, setCCarb] = useState('0');
-  const [cFat, setCFat]   = useState('0');
+  const [cKcal, setCKcal] = useState('');
+  const [cPro, setCPro]   = useState('');
+  const [cCarb, setCCarb] = useState('');
+  const [cFat, setCFat]   = useState('');
 
   const currentUnitPreset = UNIT_PRESETS.find(p => p.value === cUnit);
   const isPieceLikeUnit = currentUnitPreset?.pieceLike ?? false;
@@ -209,7 +203,7 @@ export default function AddFoodScreen() {
     setEditingTemplateId(null);
     setCName(''); setCQty('100'); setCUnit('grams');
     setCGramsPerPiece('');
-    setCKcal('0'); setCPro('0'); setCCarb('0'); setCFat('0');
+    setCKcal(''); setCPro(''); setCCarb(''); setCFat('');
   };
 
   // When user switches unit in the create form, pre-fill the typical base
@@ -484,27 +478,41 @@ export default function AddFoodScreen() {
             </View>
           ) : (
             <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
-              {editingTemplateId && (
-                <View style={[styles.editingBadge, {backgroundColor: isDark ? 'rgba(59,130,246,0.15)' : '#eff6ff'}]}>
-                  <Ionicons name="pencil" size={12} color="#3b82f6" style={{marginRight: 6}} />
-                  <Text style={{color: '#3b82f6', fontSize: 12, fontWeight: '800'}}>Editing existing custom food</Text>
+              {/* Form header with live preview */}
+              <View style={styles.formHeader}>
+                <View style={[styles.formHeaderIcon, { backgroundColor: palette.primary + '22' }]}>
+                  <Ionicons
+                    name={editingTemplateId ? 'pencil' : 'add'}
+                    size={18}
+                    color={palette.primary}
+                  />
                 </View>
-              )}
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={[styles.formHeaderTitle, { color: textPrimary }]}>
+                    {editingTemplateId ? 'Edit custom food' : 'Create custom food'}
+                  </Text>
+                  <Text style={[styles.formHeaderSub, { color: textSecondary }]} numberOfLines={1}>
+                    {cName.trim() || (editingTemplateId ? 'Update the values below' : 'Save your own meals or supplements')}
+                  </Text>
+                </View>
+              </View>
 
-              {/* Name */}
+              {/* SECTION: Identity */}
+              <Text style={[styles.formSectionLabel, { color: textSecondary }]}>IDENTITY</Text>
               <View style={styles.inputGroup}>
-                <Text style={[styles.labelDark, {color: textSecondary}]}>Food name</Text>
                 <TextInput
                   style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]}
                   value={cName}
                   onChangeText={setCName}
-                  placeholder="e.g. Optimum Nutrition Gold Standard Whey"
+                  placeholder="Food name (e.g. Optimum Nutrition Whey)"
                   placeholderTextColor={textSecondary}
                 />
               </View>
 
+              {/* SECTION: Unit & quantity */}
+              <Text style={[styles.formSectionLabel, { color: textSecondary, marginTop: 4 }]}>UNIT & QUANTITY</Text>
+
               {/* Unit selector — chip row */}
-              <Text style={[styles.labelDark, {color: textSecondary, marginTop: 4}]}>Unit</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.unitChipsRow}>
                 {UNIT_PRESETS.map(preset => {
                   const active = cUnit === preset.value;
@@ -540,6 +548,8 @@ export default function AddFoodScreen() {
                     onChangeText={setCQty}
                     keyboardType="numeric"
                     placeholder={currentUnitPreset?.defaultBase ?? '1'}
+                    placeholderTextColor={textSecondary}
+                    selectTextOnFocus
                   />
                 </View>
                 {isPieceLikeUnit && (
@@ -553,6 +563,8 @@ export default function AddFoodScreen() {
                       onChangeText={setCGramsPerPiece}
                       keyboardType="numeric"
                       placeholder="optional"
+                      placeholderTextColor={textSecondary}
+                      selectTextOnFocus
                     />
                   </View>
                 )}
@@ -564,15 +576,16 @@ export default function AddFoodScreen() {
                 </Text>
               )}
 
-              {/* Macros — clean 2x2 grid */}
-              <Text style={[styles.labelDark, { color: textSecondary, marginTop: 18 }]}>
-                Nutrition per {cQty || currentUnitPreset?.defaultBase || '1'} {cUnit}
+              {/* SECTION: Nutrition */}
+              <Text style={[styles.formSectionLabel, { color: textSecondary, marginTop: 14 }]}>
+                NUTRITION · per {cQty || currentUnitPreset?.defaultBase || '1'} {cUnit}
               </Text>
               <View style={styles.macroRow}>
                 <View style={styles.inputGroupCol}>
                   <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Calories</Text>
                   <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
                     <TextInput
+                      selectTextOnFocus
                       style={[styles.inputLightInner, { color: textPrimary }]}
                       value={cKcal}
                       onChangeText={setCKcal}
@@ -587,6 +600,7 @@ export default function AddFoodScreen() {
                   <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Protein</Text>
                   <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
                     <TextInput
+                      selectTextOnFocus
                       style={[styles.inputLightInner, { color: textPrimary }]}
                       value={cPro}
                       onChangeText={setCPro}
@@ -604,6 +618,7 @@ export default function AddFoodScreen() {
                   <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Carbs</Text>
                   <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
                     <TextInput
+                      selectTextOnFocus
                       style={[styles.inputLightInner, { color: textPrimary }]}
                       value={cCarb}
                       onChangeText={setCCarb}
@@ -618,6 +633,7 @@ export default function AddFoodScreen() {
                   <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Fat</Text>
                   <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
                     <TextInput
+                      selectTextOnFocus
                       style={[styles.inputLightInner, { color: textPrimary }]}
                       value={cFat}
                       onChangeText={setCFat}
@@ -629,6 +645,37 @@ export default function AddFoodScreen() {
                   </View>
                 </View>
               </View>
+
+              {/* Macro consistency check (Atwater factors). Only shows when
+                  the entered kcal differ from 4×P + 4×C + 9×F by >15%. */}
+              {(() => {
+                const enteredKcal = parseFloat(cKcal) || 0;
+                const computedKcal =
+                  (parseFloat(cPro) || 0) * 4 +
+                  (parseFloat(cCarb) || 0) * 4 +
+                  (parseFloat(cFat) || 0) * 9;
+                if (enteredKcal <= 0 || computedKcal <= 0) return null;
+                const diff = Math.abs(enteredKcal - computedKcal);
+                const tolerance = Math.max(15, enteredKcal * 0.15);
+                if (diff <= tolerance) {
+                  return (
+                    <View style={[styles.macroCheckRow, { backgroundColor: '#10b98115' }]}>
+                      <Ionicons name="checkmark-circle" size={14} color="#10b981" style={{ marginRight: 6 }} />
+                      <Text style={[styles.macroCheckText, { color: '#10b981' }]}>
+                        Macros add up — looks good.
+                      </Text>
+                    </View>
+                  );
+                }
+                return (
+                  <View style={[styles.macroCheckRow, { backgroundColor: '#f59e0b22' }]}>
+                    <Ionicons name="alert-circle-outline" size={14} color="#f59e0b" style={{ marginRight: 6 }} />
+                    <Text style={[styles.macroCheckText, { color: '#f59e0b' }]}>
+                      Macros math says {Math.round(computedKcal)} kcal, you entered {Math.round(enteredKcal)} kcal.
+                    </Text>
+                  </View>
+                );
+              })()}
 
               <PressableScale onPress={handleSaveCustom} disabled={isSavingTemplate} style={{marginTop: 15}}>
                 <LinearGradient colors={[palette.primaryDark, palette.primary]} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
@@ -704,6 +751,17 @@ const styles = StyleSheet.create({
   formulaLabel: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
   formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', color: '#1e293b', width: 100, textAlign: 'center' },
   mathNote: { fontSize: 12, fontStyle: 'italic', marginBottom: 25, paddingHorizontal: 5, marginTop: 2, lineHeight: 18 },
+  // Custom-food form header
+  formHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(148,163,184,0.25)' },
+  formHeaderIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  formHeaderTitle: { fontSize: 17, fontWeight: '900', letterSpacing: -0.2, marginBottom: 2 },
+  formHeaderSub: { fontSize: 12, fontWeight: '500' },
+  formSectionLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 1.4, marginBottom: 10 },
+
+  // Macro consistency check banner
+  macroCheckRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, marginTop: 6 },
+  macroCheckText: { fontSize: 12, fontWeight: '700', flex: 1 },
+
   // Custom-food unit chips
   unitChipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 8, marginBottom: 16, marginTop: 6 },
   unitChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5 },
