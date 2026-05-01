@@ -19,6 +19,9 @@ export interface UserProfile {
   waterGoal?: number; // target glasses
   /** Optional weight goal (kg) used by the Profile weight chart's target line. */
   targetWeight?: number;
+  /** Optional ISO date string (YYYY-MM-DD) — when paired with `targetWeight`,
+   *  drives the "smart" daily-calorie calculation on Profile. */
+  targetDate?: string;
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { PressableScale } from './PressableScale';
 
@@ -49,11 +49,23 @@ type Props = NumericProps | PickerProps;
 export const EditStatModal: React.FC<Props> = (props) => {
   const { visible, title, subtitle, onCancel, colors } = props;
   const [draft, setDraft] = useState('');
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (props.mode === 'numeric' && visible) setDraft(props.initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
+
+  // Delay focus until the modal's fade-in is finished. Auto-focusing on
+  // mount used to compete with the Modal's animation and the keyboard
+  // pop-up at the same time, causing a noticeable stutter on every open.
+  useEffect(() => {
+    if (visible && props.mode === 'numeric') {
+      const t = setTimeout(() => inputRef.current?.focus(), 240);
+      return () => clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, props.mode]);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
@@ -65,13 +77,13 @@ export const EditStatModal: React.FC<Props> = (props) => {
           {props.mode === 'numeric' ? (
             <View style={[styles.inputRow, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
               <TextInput
+                ref={inputRef}
                 style={[styles.input, { color: colors.textPrimary }]}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder={props.placeholder}
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
-                autoFocus
                 selectTextOnFocus
               />
               {props.suffix && <Text style={[styles.suffix, { color: colors.textSecondary }]}>{props.suffix}</Text>}

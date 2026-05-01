@@ -10,6 +10,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { EntranceView } from '../../src/components/EntranceView';
 import { PressableScale } from '../../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 
 // Notification handler is globally defined in _layout.tsx
 
@@ -50,6 +51,7 @@ export default function RemindersScreen() {
   const [waterEnd, setWaterEnd] = useState(DEFAULT_WATER_END);
   const [activePicker, setActivePicker] = useState<MealKey | 'water_start' | 'water_end' | null>(null);
   const insets = useSafeAreaInsets();
+  const swipeHandlers = useSwipeBetweenTabs(3); // Reminders = tab 3
 
   useFocusEffect(useCallback(() => { loadSettings(); }, []));
   useEffect(() => { checkPermissions(); }, []);
@@ -228,7 +230,7 @@ export default function RemindersScreen() {
   })();
 
   return (
-    <LinearGradient colors={bgColors} style={styles.container}>
+    <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
         <EntranceView>
           <View style={styles.headerBlock}>

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { calculateProfileTargets } from '../../src/utils/calculations';
 import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState } from '../../src/utils/storage';
 import { WeightEntry, UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
@@ -12,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
+import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 
 // ── Static lookup tables ───────────────────────────────────────────────
 
@@ -24,9 +26,9 @@ const ACTIVITY_OPTIONS: EditOption[] = [
 ];
 
 const GOAL_OPTIONS: EditOption[] = [
-  { value: 'cutting',     label: 'Lose weight (−500 kcal/day)' },
+  { value: 'cutting',     label: 'Lose weight (−500 kcal/day default)' },
   { value: 'maintenance', label: 'Maintain' },
-  { value: 'bulking',     label: 'Gain muscle (+500 kcal/day)' },
+  { value: 'bulking',     label: 'Gain muscle (+500 kcal/day default)' },
 ];
 
 const GENDER_OPTIONS: EditOption[] = [
@@ -51,21 +53,32 @@ const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
   active: 'Active', very_active: 'Very active',
 };
 
+// 1 kg of body fat ≈ 7,700 kcal. Standard reference used by every diet calc.
+const KCAL_PER_KG = 7700;
+
+// Cap aggressive smart-goal calculations at ±1 kcal/kg/day (~1 kg/week).
+const MAX_DAILY_DEFICIT = 1100;
+
 // ───────────────────────────────────────────────────────────────────────
 
 type EditField =
   | 'name'
   | 'weight' | 'height' | 'age' | 'gender'
   | 'goal' | 'activity' | 'targetKcal'
-  | 'waterGoal' | 'targetWeight'
+  | 'waterGoal' | 'targetWeight' | 'targetDate'
   | null;
+
+const formatDate = (iso?: string) => {
+  if (!iso) return 'Not set';
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
 
 export default function ProfileScreen() {
   const { theme, toggleTheme, paletteId, setPaletteId } = useContext(ThemeContext);
   const { palette } = usePalette();
   const isDark = theme === 'dark';
   const c = palette[theme];
-  // Color bundle for EditStatModal — combines theme surfaces + palette accent.
   const modalColors = { ...c, primary: palette.primary };
 
   // Profile state
@@ -80,19 +93,21 @@ export default function ProfileScreen() {
   const [waterGoal, setWaterGoal] = useState('8');
   const [targetKcal, setTargetKcal] = useState('');
   const [targetWeight, setTargetWeight] = useState('');
+  const [targetDate, setTargetDate] = useState(''); // ISO date
 
   // Weight tracking
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
   const [todayWeightInput, setTodayWeightInput] = useState('');
   const [isLoggingWeight, setIsLoggingWeight] = useState(false);
 
-  // Misc UI state
+  // Misc UI
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [showFormula, setShowFormula] = useState(false);
   const [editing, setEditing] = useState<EditField>(null);
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const swipeHandlers = useSwipeBetweenTabs(2); // Profile = index 2
 
   useEffect(() => { loadData(); }, []);
 
@@ -112,12 +127,99 @@ export default function ProfileScreen() {
       if (data.waterGoal !== undefined) setWaterGoal(data.waterGoal.toString());
       if (data.targetCalories !== undefined) setTargetKcal(data.targetCalories.toString());
       if (data.targetWeight !== undefined) setTargetWeight(data.targetWeight.toString());
+      if (data.targetDate !== undefined) setTargetDate(data.targetDate);
     }
   };
 
-  // Persist a profile update (any field). Recalculates macros from current
-  // values unless `keepCurrentMacros` is passed (used when only target kcal
-  // changes — we scale macros to the new target proportionally).
+  const closeEdit = () => setEditing(null);
+
+  // ── Computed values ───────────────────────────────────────────────
+
+  const wNum = parseFloat(weight) || 0;
+  const hNum = parseFloat(height) || 0;
+  const aNum = parseInt(age) || 0;
+  const tgtW = parseFloat(targetWeight) || 0;
+
+  const initials = (() => {
+    const source = (profile?.name?.trim()) || (authEmail ? authEmail.split('@')[0] : '') || '';
+    const parts = source.replace(/[._\-+]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return 'NT';
+  })();
+
+  const displayName = profile?.name?.trim() || (authEmail
+    ? authEmail.split('@')[0].replace(/[._\-+]+/g, ' ').trim().split(/\s+/).map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' ')
+    : 'Champion');
+
+  // BMI
+  const bmiVal = wNum > 0 && hNum > 0 ? wNum / Math.pow(hNum / 100, 2) : 0;
+  const bmiCategory =
+    bmiVal === 0 ? '—'
+    : bmiVal < 18.5 ? 'Underweight'
+    : bmiVal < 25 ? 'Healthy'
+    : bmiVal < 30 ? 'Overweight'
+    : 'Obese';
+  const bmiColor =
+    bmiCategory === 'Healthy' ? '#10b981'
+    : bmiCategory === 'Underweight' ? '#3b82f6'
+    : bmiCategory === 'Overweight' ? '#f59e0b'
+    : bmiCategory === 'Obese' ? '#ef4444'
+    : c.textMuted;
+
+  // BMR / TDEE / smart goal computation
+  const calc = useMemo(() => {
+    const bmr = wNum > 0 && hNum > 0 && aNum > 0
+      ? Math.round(10 * wNum + 6.25 * hNum - 5 * aNum + (gender === 'male' ? 5 : -161))
+      : 0;
+    const tdee = bmr > 0 ? Math.round(bmr * ACTIVITY_MULT[activityLevel]) : 0;
+
+    // Smart goal calc kicks in when both targetWeight and targetDate are set
+    // and the date is in the future.
+    let smart: { dailyDelta: number; days: number; weeklyKg: number; capped: boolean; achievableDate?: string } | null = null;
+    if (tgtW > 0 && targetDate && wNum > 0) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(targetDate);
+      const days = Math.max(1, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+      const kgDelta = wNum - tgtW; // +cut, −bulk
+      let dailyDelta = (kgDelta * KCAL_PER_KG) / days;
+      let capped = false;
+      if (Math.abs(dailyDelta) > MAX_DAILY_DEFICIT) {
+        capped = true;
+        dailyDelta = Math.sign(dailyDelta) * MAX_DAILY_DEFICIT;
+      }
+      const weeklyKg = (dailyDelta * 7) / KCAL_PER_KG;
+      let achievableDate: string | undefined;
+      if (capped) {
+        const realDays = Math.ceil(Math.abs(kgDelta) * KCAL_PER_KG / MAX_DAILY_DEFICIT);
+        const d = new Date();
+        d.setDate(d.getDate() + realDays);
+        achievableDate = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+      smart = { dailyDelta: Math.round(dailyDelta), days, weeklyKg, capped, achievableDate };
+    }
+
+    const smartTarget = smart && tdee > 0 ? Math.max(1200, tdee - smart.dailyDelta) : null;
+    const goalOffset = GOAL_OFFSET[goal];
+    const baseTarget = tdee > 0 ? tdee + goalOffset : 0;
+    return { bmr, tdee, smart, smartTarget, goalOffset, baseTarget };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wNum, hNum, aNum, gender, activityLevel, goal, tgtW, targetDate]);
+
+  const displayedTargetKcal = profile?.targetCalories
+    ?? calc.smartTarget
+    ?? calc.baseTarget;
+
+  // Macro percentages (from current profile)
+  const macros = profile?.macroSplit ?? { protein: 0, carbs: 0, fats: 0 };
+  const macroKcal = macros.protein * 4 + macros.carbs * 4 + macros.fats * 9;
+  const proteinPct = macroKcal > 0 ? Math.round((macros.protein * 4 / macroKcal) * 100) : 0;
+  const carbsPct = macroKcal > 0 ? Math.round((macros.carbs * 4 / macroKcal) * 100) : 0;
+  const fatsPct = macroKcal > 0 ? Math.round((macros.fats * 9 / macroKcal) * 100) : 0;
+
+  // ── Persist with smart-kcal awareness ─────────────────────────────
+
   const persistProfile = async (overrides: Partial<UserProfile>, opts?: { scaleMacrosToTarget?: number }) => {
     Keyboard.dismiss();
     const w = parseFloat(overrides.weight !== undefined ? String(overrides.weight) : weight);
@@ -131,9 +233,29 @@ export default function ProfileScreen() {
       return;
     }
 
+    const tw = overrides.targetWeight !== undefined ? overrides.targetWeight as number | undefined : (parseFloat(targetWeight) || undefined);
+    const td = (overrides.targetDate !== undefined ? overrides.targetDate as string | undefined : (targetDate || undefined));
+
+    // Recompute smart kcal with the candidate values
+    let smartTarget: number | null = null;
+    if (tw && tw > 0 && td) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const target = new Date(td);
+      const days = Math.max(1, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+      const bmr = 10 * w + 6.25 * h + (-5 * a) + (g === 'male' ? 5 : -161);
+      const tdee = Math.round(bmr * ACTIVITY_MULT[al]);
+      const kgDelta = w - tw;
+      let dailyDelta = (kgDelta * KCAL_PER_KG) / days;
+      if (Math.abs(dailyDelta) > MAX_DAILY_DEFICIT) {
+        dailyDelta = Math.sign(dailyDelta) * MAX_DAILY_DEFICIT;
+      }
+      smartTarget = Math.max(1200, Math.round(tdee - dailyDelta));
+    }
+
+    // Base calculator (reused for default macros split)
     const calculated = calculateProfileTargets(w, h || 170, a || 25, g, al, gl);
     const baseTarget = calculated.targetCalories!;
-    const finalKcal = opts?.scaleMacrosToTarget ?? baseTarget;
+    const finalKcal = opts?.scaleMacrosToTarget ?? smartTarget ?? baseTarget;
     const scaleRatio = finalKcal / baseTarget;
     const macros = {
       protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
@@ -152,11 +274,16 @@ export default function ProfileScreen() {
       targetCalories: finalKcal,
       macroSplit: macros,
       waterGoal: parseInt(overrides.waterGoal !== undefined ? String(overrides.waterGoal) : waterGoal) || 8,
-      targetWeight: overrides.targetWeight !== undefined
-        ? (typeof overrides.targetWeight === 'number' ? overrides.targetWeight : parseFloat(String(overrides.targetWeight)) || undefined)
-        : (parseFloat(targetWeight) || undefined),
+      targetWeight: tw,
+      targetDate: td,
       ...overrides,
     };
+    // Apply overrides last for fields we've explicitly handled but want
+    // ground truth from above
+    next.targetCalories = finalKcal;
+    next.macroSplit = macros;
+    next.targetWeight = tw;
+    next.targetDate = td;
 
     setProfile(next);
     setTargetKcal(next.targetCalories.toString());
@@ -175,11 +302,9 @@ export default function ProfileScreen() {
     setIsLoggingWeight(true);
     try {
       await saveWeightEntry(w);
-      // Sync the live weight so calorie targets stay accurate
       if (profile) {
-        const updated: UserProfile = { ...profile, weight: w };
-        await saveProfile(updated);
-        setProfile(updated);
+        // Update live weight + recompute smart kcal so the target stays in sync
+        await persistProfile({ weight: w });
         setWeight(w.toString());
       }
       setWeightHistory(await getWeightHistory());
@@ -189,76 +314,99 @@ export default function ProfileScreen() {
     }
   };
 
-  // ── Computed values ───────────────────────────────────────────────
+  // ── Single edit-modal config dispatcher ───────────────────────────
 
-  const wNum = parseFloat(weight) || 0;
-  const hNum = parseFloat(height) || 0;
-  const aNum = parseInt(age) || 0;
+  type ModalConfig =
+    | { mode: 'numeric'; title: string; subtitle?: string; initial: string; placeholder?: string; suffix?: string; onSave: (v: string) => Promise<void> }
+    | { mode: 'picker';  title: string; subtitle?: string; options: EditOption[]; selected: string; onSelect: (v: string) => Promise<void> }
+    | null;
 
-  const initials = (() => {
-    const source = (profile?.name?.trim()) || (authEmail ? authEmail.split('@')[0] : '') || '';
-    const parts = source.replace(/[._\-+]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return 'NT';
+  const editConfig: ModalConfig = (() => {
+    if (!editing || editing === 'targetDate') return null;
+    switch (editing) {
+      case 'name':
+        return {
+          mode: 'numeric', title: 'Display name', subtitle: 'Used in your dashboard greeting.',
+          initial: name, placeholder: 'e.g. Linesh',
+          onSave: async (v) => { setName(v); closeEdit(); await persistProfile({ name: v }); },
+        };
+      case 'weight':
+        return {
+          mode: 'numeric', title: 'Weight',
+          initial: weight, placeholder: '70', suffix: 'kg',
+          onSave: async (v) => { setWeight(v); closeEdit(); await persistProfile({ weight: parseFloat(v) || 0 }); },
+        };
+      case 'height':
+        return {
+          mode: 'numeric', title: 'Height',
+          initial: height, placeholder: '170', suffix: 'cm',
+          onSave: async (v) => { setHeight(v); closeEdit(); await persistProfile({ height: parseFloat(v) || 0 }); },
+        };
+      case 'age':
+        return {
+          mode: 'numeric', title: 'Age',
+          initial: age, placeholder: '25', suffix: 'years',
+          onSave: async (v) => { setAge(v); closeEdit(); await persistProfile({ age: parseInt(v) || 0 }); },
+        };
+      case 'gender':
+        return {
+          mode: 'picker', title: 'Gender',
+          options: GENDER_OPTIONS, selected: gender,
+          onSelect: async (v) => { setGender(v as Gender); closeEdit(); await persistProfile({ gender: v as Gender }); },
+        };
+      case 'goal':
+        return {
+          mode: 'picker', title: 'Goal',
+          subtitle: tgtW > 0 && targetDate ? 'Smart calculation is active — your target weight + date drive the calorie target.' : 'Adjusts your daily calorie target.',
+          options: GOAL_OPTIONS, selected: goal,
+          onSelect: async (v) => { setGoal(v as GoalType); closeEdit(); await persistProfile({ goal: v as GoalType }); },
+        };
+      case 'activity':
+        return {
+          mode: 'picker', title: 'Activity level',
+          options: ACTIVITY_OPTIONS, selected: activityLevel,
+          onSelect: async (v) => { setActivityLevel(v as ActivityLevel); closeEdit(); await persistProfile({ activityLevel: v as ActivityLevel }); },
+        };
+      case 'targetKcal':
+        return {
+          mode: 'numeric', title: 'Daily calorie target',
+          subtitle: 'Override the calculated target. Macros rescale to match.',
+          initial: targetKcal || displayedTargetKcal.toString(),
+          placeholder: '2000', suffix: 'kcal',
+          onSave: async (v) => {
+            const k = parseInt(v); setTargetKcal(v); closeEdit();
+            if (!isNaN(k) && k > 0) await persistProfile({}, { scaleMacrosToTarget: k });
+          },
+        };
+      case 'targetWeight':
+        return {
+          mode: 'numeric', title: 'Target weight',
+          subtitle: 'Pair with a target date to auto-calculate the daily calorie target.',
+          initial: targetWeight, placeholder: '65', suffix: 'kg',
+          onSave: async (v) => {
+            const tw = parseFloat(v) || undefined;
+            setTargetWeight(v); closeEdit();
+            await persistProfile({ targetWeight: tw });
+          },
+        };
+      case 'waterGoal':
+        return {
+          mode: 'numeric', title: 'Water goal', subtitle: 'Glasses per day (250 ml each).',
+          initial: waterGoal, placeholder: '8', suffix: 'glasses',
+          onSave: async (v) => { setWaterGoal(v); closeEdit(); await persistProfile({ waterGoal: parseInt(v) || 8 }); },
+        };
+      default: return null;
+    }
   })();
-
-  const displayName = profile?.name?.trim() || (authEmail
-    ? authEmail.split('@')[0].replace(/[._\-+]+/g, ' ').trim().split(/\s+/).map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' ')
-    : 'Champion');
-
-  // BMI
-  const bmiVal = wNum > 0 && hNum > 0 ? wNum / Math.pow(hNum / 100, 2) : 0;
-  const bmiCategory =
-    bmiVal === 0    ? '—'
-    : bmiVal < 18.5 ? 'Underweight'
-    : bmiVal < 25   ? 'Healthy'
-    : bmiVal < 30   ? 'Overweight'
-    :                 'Obese';
-  const bmiColor =
-    bmiCategory === 'Healthy'    ? '#10b981'
-    : bmiCategory === 'Underweight' ? '#3b82f6'
-    : bmiCategory === 'Overweight'  ? '#f59e0b'
-    : bmiCategory === 'Obese'       ? '#ef4444'
-    :                                  c.textMuted;
-
-  // Targets formula breakdown
-  const bmrVal = wNum > 0 && hNum > 0 && aNum > 0
-    ? Math.round(10 * wNum + 6.25 * hNum - 5 * aNum + (gender === 'male' ? 5 : -161))
-    : 0;
-  const tdeeVal = bmrVal > 0 ? Math.round(bmrVal * ACTIVITY_MULT[activityLevel]) : 0;
-  const goalOffsetVal = GOAL_OFFSET[goal];
-  const calculatedTarget = tdeeVal + goalOffsetVal;
-  const displayedTargetKcal = profile?.targetCalories ?? calculatedTarget;
-
-  // Macro percentages
-  const macros = profile?.macroSplit ?? { protein: 0, carbs: 0, fats: 0 };
-  const macroKcal = macros.protein * 4 + macros.carbs * 4 + macros.fats * 9;
-  const proteinPct = macroKcal > 0 ? Math.round((macros.protein * 4 / macroKcal) * 100) : 0;
-  const carbsPct   = macroKcal > 0 ? Math.round((macros.carbs   * 4 / macroKcal) * 100) : 0;
-  const fatsPct    = macroKcal > 0 ? Math.round((macros.fats    * 9 / macroKcal) * 100) : 0;
-
-  // Weight goal progress
-  const tgtWeight = parseFloat(targetWeight) || 0;
-  const weightDelta = profile && tgtWeight > 0 ? profile.weight - tgtWeight : 0;
-  const onTrack = profile && tgtWeight > 0
-    ? (goal === 'cutting' ? profile.weight > tgtWeight
-       : goal === 'bulking' ? profile.weight < tgtWeight
-       : Math.abs(profile.weight - tgtWeight) > 0.5)
-    : false;
-
-  // ── Edit modal config dispatcher ──────────────────────────────────
-
-  const closeEdit = () => setEditing(null);
 
   // ── Render ────────────────────────────────────────────────────────
 
   return (
-    <LinearGradient colors={c.background} style={styles.container}>
+    <LinearGradient colors={c.background} style={styles.container} {...swipeHandlers}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
 
-          {/* ── Identity header ──────────────────────────────────── */}
+          {/* Identity */}
           <EntranceView>
             <View style={styles.identityRow}>
               <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
@@ -271,16 +419,13 @@ export default function ProfileScreen() {
                   <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
                 </View>
               </View>
-              <PressableScale
-                onPress={() => router.push('/account')}
-                style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}
-              >
+              <PressableScale onPress={() => router.push('/account')} style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Ionicons name="settings-outline" size={20} color={c.textPrimary} />
               </PressableScale>
             </View>
           </EntranceView>
 
-          {/* ── Targets hero ──────────────────────────────────────── */}
+          {/* Targets hero */}
           <EntranceView delay={60}>
             <LinearGradient
               colors={palette.heroGradient}
@@ -291,6 +436,12 @@ export default function ProfileScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
                 <Text style={styles.targetsValue}>{displayedTargetKcal.toLocaleString()}</Text>
                 <Text style={styles.targetsUnit}> kcal</Text>
+                {calc.smart && (
+                  <View style={styles.smartBadge}>
+                    <FontAwesome5 name="bolt" size={9} color="#fff" style={{ marginRight: 4 }} />
+                    <Text style={styles.smartBadgeText}>SMART</Text>
+                  </View>
+                )}
               </View>
               <View style={styles.macroPctRow}>
                 <View style={styles.macroPctCol}>
@@ -310,25 +461,41 @@ export default function ProfileScreen() {
               </View>
 
               <PressableScale onPress={() => setShowFormula(s => !s)} style={styles.formulaToggle}>
-                <Text style={styles.formulaToggleText}>
-                  {showFormula ? 'Hide' : 'Show'} how this is calculated
-                </Text>
+                <Text style={styles.formulaToggleText}>{showFormula ? 'Hide' : 'Show'} how this is calculated</Text>
                 <Ionicons name={showFormula ? 'chevron-up' : 'chevron-down'} size={14} color="#fff" style={{ marginLeft: 4 }} />
               </PressableScale>
 
               {showFormula && (
                 <View style={styles.formulaBox}>
-                  <FormulaRow label="BMR (Mifflin-St Jeor)" value={`${bmrVal} kcal`} />
-                  <FormulaRow label={`Activity × ${ACTIVITY_MULT[activityLevel]}`} value={`= ${tdeeVal} kcal TDEE`} />
-                  <FormulaRow
-                    label={`Goal · ${GOAL_LABELS[goal]}`}
-                    value={`${goalOffsetVal >= 0 ? '+' : ''}${goalOffsetVal} kcal`}
-                  />
+                  <FormulaRow label="BMR (Mifflin-St Jeor)" value={`${calc.bmr} kcal`} />
+                  <FormulaRow label={`Activity × ${ACTIVITY_MULT[activityLevel]}`} value={`= ${calc.tdee} kcal TDEE`} />
+                  {calc.smart ? (
+                    <>
+                      <FormulaRow
+                        label={`Smart goal — ${calc.smart.dailyDelta > 0 ? 'lose' : 'gain'} ${Math.abs(wNum - tgtW).toFixed(1)} kg over ${calc.smart.days}d`}
+                        value={`${calc.smart.dailyDelta >= 0 ? '−' : '+'}${Math.abs(calc.smart.dailyDelta)} kcal/day`}
+                      />
+                      <FormulaRow
+                        label="Pace"
+                        value={`${Math.abs(calc.smart.weeklyKg).toFixed(2)} kg/week`}
+                      />
+                    </>
+                  ) : (
+                    <FormulaRow
+                      label={`Goal · ${GOAL_LABELS[goal]}`}
+                      value={`${calc.goalOffset >= 0 ? '+' : ''}${calc.goalOffset} kcal`}
+                    />
+                  )}
                   <View style={styles.formulaTotalRow}>
                     <Text style={styles.formulaTotalLabel}>Target</Text>
-                    <Text style={styles.formulaTotalValue}>{calculatedTarget} kcal</Text>
+                    <Text style={styles.formulaTotalValue}>{displayedTargetKcal} kcal</Text>
                   </View>
-                  {profile?.targetCalories !== undefined && profile.targetCalories !== calculatedTarget && (
+                  {calc.smart?.capped && (
+                    <Text style={styles.formulaWarn}>
+                      ⚠ Capped at safe rate (~1 kg/week). Realistic date: {calc.smart.achievableDate}
+                    </Text>
+                  )}
+                  {profile?.targetCalories !== undefined && profile.targetCalories !== (calc.smartTarget ?? calc.baseTarget) && (
                     <Text style={styles.formulaOverride}>
                       Manually overridden to {profile.targetCalories} kcal.
                     </Text>
@@ -338,16 +505,16 @@ export default function ProfileScreen() {
             </LinearGradient>
           </EntranceView>
 
-          {/* ── YOU section ──────────────────────────────────────── */}
+          {/* YOU */}
           <Section label="YOU" color={c.textSecondary}>
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <StatRow label="Name"   value={name || 'Add your name'}     onPress={() => setEditing('name')}   c={c} />
+              <StatRow label="Name" value={name || 'Add your name'} onPress={() => setEditing('name')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Weight" value={`${wNum || 0} kg`}            onPress={() => setEditing('weight')} c={c} />
+              <StatRow label="Weight" value={`${wNum || 0} kg`} onPress={() => setEditing('weight')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Height" value={`${hNum || 0} cm`}            onPress={() => setEditing('height')} c={c} />
+              <StatRow label="Height" value={`${hNum || 0} cm`} onPress={() => setEditing('height')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Age"    value={`${aNum || 0} yrs`}           onPress={() => setEditing('age')}    c={c} />
+              <StatRow label="Age" value={`${aNum || 0} yrs`} onPress={() => setEditing('age')} c={c} />
               <Divider color={c.border} />
               <StatRow label="Gender" value={gender === 'male' ? 'Male' : 'Female'} onPress={() => setEditing('gender')} c={c} />
               <Divider color={c.border} />
@@ -362,20 +529,29 @@ export default function ProfileScreen() {
             </View>
           </Section>
 
-          {/* ── GOAL section ─────────────────────────────────────── */}
+          {/* GOAL — water lives here now */}
           <Section label="GOAL" color={c.textSecondary}>
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <StatRow label="Goal"           value={GOAL_LABELS[goal]}            onPress={() => setEditing('goal')}        c={c} />
+              <StatRow label="Goal" value={GOAL_LABELS[goal]} onPress={() => setEditing('goal')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Activity level" value={ACTIVITY_LABELS[activityLevel]} onPress={() => setEditing('activity')}  c={c} />
+              <StatRow label="Activity level" value={ACTIVITY_LABELS[activityLevel]} onPress={() => setEditing('activity')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Target weight"  value={tgtWeight > 0 ? `${tgtWeight} kg` : 'Not set'} onPress={() => setEditing('targetWeight')} c={c} />
+              <StatRow label="Target weight" value={tgtW > 0 ? `${tgtW} kg` : 'Not set'} onPress={() => setEditing('targetWeight')} c={c} />
               <Divider color={c.border} />
-              <StatRow label="Daily kcal"     value={`${displayedTargetKcal} kcal`} onPress={() => setEditing('targetKcal')}  c={c} />
+              <StatRow label="Reach by" value={formatDate(targetDate)} onPress={() => setEditing('targetDate')} c={c} />
+              <Divider color={c.border} />
+              <StatRow
+                label="Daily kcal"
+                value={`${displayedTargetKcal} kcal${calc.smart ? ' · auto' : ''}`}
+                onPress={() => setEditing('targetKcal')}
+                c={c}
+              />
+              <Divider color={c.border} />
+              <StatRow label="Water goal" value={`${waterGoal} glasses`} onPress={() => setEditing('waterGoal')} c={c} />
             </View>
           </Section>
 
-          {/* ── SETTINGS section (theme + dark mode + water) ──── */}
+          {/* SETTINGS — visual only now */}
           <Section label="SETTINGS" color={c.textSecondary}>
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
               <View style={styles.row}>
@@ -428,19 +604,16 @@ export default function ProfileScreen() {
                   })}
                 </View>
               </View>
-
-              <Divider color={c.border} />
-              <StatRow label="Water goal" value={`${waterGoal} glasses`} onPress={() => setEditing('waterGoal')} c={c} />
             </View>
           </Section>
 
-          {/* ── Weight tracking ─────────────────────────────────── */}
+          {/* WEIGHT TRACKING */}
           <Section label="WEIGHT TRACKING" color={c.textSecondary}>
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 18 }]}>
               <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Today's weight</Text>
               <Text style={[styles.cardSubtitle, { color: c.textSecondary }]}>
-                {tgtWeight > 0
-                  ? `Target: ${tgtWeight} kg · ${weightDelta > 0 ? '+' : ''}${weightDelta.toFixed(1)} kg from goal`
+                {tgtW > 0 && profile
+                  ? `Target: ${tgtW} kg · ${(profile.weight - tgtW).toFixed(1)} kg from goal`
                   : 'Log today to see your trend over time.'}
               </Text>
 
@@ -469,14 +642,14 @@ export default function ProfileScreen() {
 
               {weightHistory.length > 0 && (() => {
                 const recent = weightHistory.slice(-30);
-                const minW = Math.min(...recent.map(e => e.weight), tgtWeight > 0 ? tgtWeight : Infinity);
-                const maxW = Math.max(...recent.map(e => e.weight), tgtWeight > 0 ? tgtWeight : -Infinity);
+                const minW = Math.min(...recent.map(e => e.weight), tgtW > 0 ? tgtW : Infinity);
+                const maxW = Math.max(...recent.map(e => e.weight), tgtW > 0 ? tgtW : -Infinity);
                 const range = Math.max(0.5, maxW - minW);
                 const first = recent[0].weight;
                 const last = recent[recent.length - 1].weight;
                 const delta = last - first;
-                const targetLineY = tgtWeight > 0
-                  ? 4 + Math.round(((tgtWeight - minW) / range) * 56)
+                const targetLineY = tgtW > 0
+                  ? 4 + Math.round(((tgtW - minW) / range) * 56)
                   : null;
                 return (
                   <View style={{ marginTop: 18 }}>
@@ -487,14 +660,8 @@ export default function ProfileScreen() {
                       </Text>
                     </View>
                     <View style={styles.weightChart}>
-                      {/* Target line — drawn behind bars */}
                       {targetLineY !== null && (
-                        <View
-                          style={[
-                            styles.weightTargetLine,
-                            { backgroundColor: palette.primary + 'aa', bottom: targetLineY + 4 },
-                          ]}
-                        />
+                        <View style={[styles.weightTargetLine, { backgroundColor: palette.primary + 'aa', bottom: targetLineY + 4 }]} />
                       )}
                       {recent.map((entry, i) => {
                         const h = 4 + Math.round(((entry.weight - minW) / range) * 56);
@@ -503,10 +670,7 @@ export default function ProfileScreen() {
                             key={entry.date}
                             style={[
                               styles.weightBar,
-                              {
-                                height: h,
-                                backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc',
-                              },
+                              { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' },
                             ]}
                           />
                         );
@@ -522,134 +686,38 @@ export default function ProfileScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ── Edit modals ──────────────────────────────────────────── */}
-      <EditStatModal
-        visible={editing === 'name'}
-        title="Display name"
-        subtitle="Used in your dashboard greeting."
-        mode="numeric"
-        initial={name}
-        placeholder="e.g. Linesh"
-        onSave={async (v) => { setName(v); closeEdit(); await persistProfile({ name: v }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'weight'}
-        title="Weight"
-        mode="numeric"
-        initial={weight}
-        placeholder="70"
-        suffix="kg"
-        onSave={async (v) => { setWeight(v); closeEdit(); await persistProfile({ weight: parseFloat(v) || 0 }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'height'}
-        title="Height"
-        mode="numeric"
-        initial={height}
-        placeholder="170"
-        suffix="cm"
-        onSave={async (v) => { setHeight(v); closeEdit(); await persistProfile({ height: parseFloat(v) || 0 }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'age'}
-        title="Age"
-        mode="numeric"
-        initial={age}
-        placeholder="25"
-        suffix="years"
-        onSave={async (v) => { setAge(v); closeEdit(); await persistProfile({ age: parseInt(v) || 0 }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'gender'}
-        title="Gender"
-        mode="picker"
-        options={GENDER_OPTIONS}
-        selected={gender}
-        onSelect={async (v) => { setGender(v as Gender); closeEdit(); await persistProfile({ gender: v as Gender }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'goal'}
-        title="Goal"
-        subtitle="Adjusts your daily calorie target."
-        mode="picker"
-        options={GOAL_OPTIONS}
-        selected={goal}
-        onSelect={async (v) => { setGoal(v as GoalType); closeEdit(); await persistProfile({ goal: v as GoalType }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'activity'}
-        title="Activity level"
-        mode="picker"
-        options={ACTIVITY_OPTIONS}
-        selected={activityLevel}
-        onSelect={async (v) => { setActivityLevel(v as ActivityLevel); closeEdit(); await persistProfile({ activityLevel: v as ActivityLevel }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'targetKcal'}
-        title="Daily calorie target"
-        subtitle="Override the calculated target. Macros rescale to match."
-        mode="numeric"
-        initial={targetKcal || displayedTargetKcal.toString()}
-        placeholder="2000"
-        suffix="kcal"
-        onSave={async (v) => {
-          const k = parseInt(v);
-          setTargetKcal(v);
-          closeEdit();
-          if (!isNaN(k) && k > 0) {
-            await persistProfile({}, { scaleMacrosToTarget: k });
-          }
-        }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'targetWeight'}
-        title="Target weight"
-        subtitle="Shown as a line on the weight chart."
-        mode="numeric"
-        initial={targetWeight}
-        placeholder="65"
-        suffix="kg"
-        onSave={async (v) => {
-          setTargetWeight(v);
-          closeEdit();
-          await persistProfile({ targetWeight: parseFloat(v) || undefined });
-        }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
-      <EditStatModal
-        visible={editing === 'waterGoal'}
-        title="Water goal"
-        subtitle="Glasses per day (250 ml each)."
-        mode="numeric"
-        initial={waterGoal}
-        placeholder="8"
-        suffix="glasses"
-        onSave={async (v) => { setWaterGoal(v); closeEdit(); await persistProfile({ waterGoal: parseInt(v) || 8 }); }}
-        onCancel={closeEdit}
-        colors={modalColors}
-      />
+      {/* Single edit modal — replaces 10 separately mounted ones */}
+      {editConfig && (
+        <EditStatModal
+          visible={true}
+          colors={modalColors}
+          onCancel={closeEdit}
+          {...editConfig}
+        />
+      )}
+
+      {/* Date picker rendered separately when editing target date */}
+      {editing === 'targetDate' && (
+        <DateTimePicker
+          value={targetDate ? new Date(targetDate) : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          minimumDate={new Date(Date.now() + 1000 * 60 * 60 * 24)}
+          onChange={async (_, d) => {
+            setEditing(null);
+            if (d) {
+              const iso = d.toISOString().slice(0, 10);
+              setTargetDate(iso);
+              await persistProfile({ targetDate: iso });
+            }
+          }}
+        />
+      )}
     </LinearGradient>
   );
 }
 
-// ── Helper components ─────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────
 
 const Section: React.FC<{ label: string; color: string; children: React.ReactNode }> = ({ label, color, children }) => (
   <View style={{ marginBottom: 22 }}>
@@ -688,7 +756,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20 },
 
-  // Identity
   identityRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
   avatar: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
   avatarText: { color: '#fff', fontSize: 20, fontWeight: '900', letterSpacing: 0.5 },
@@ -698,15 +765,16 @@ const styles = StyleSheet.create({
   goalPillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   cogBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexDirection: 'row' },
 
-  // Targets card
   targetsCard: {
     borderRadius: 24, padding: 22, marginBottom: 22,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25, shadowRadius: 20, elevation: 10,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.25, shadowRadius: 20, elevation: 10,
   },
   targetsLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 },
   targetsValue: { color: '#fff', fontSize: 44, fontWeight: '900', letterSpacing: -2 },
   targetsUnit: { color: 'rgba(255,255,255,0.7)', fontSize: 16, fontWeight: '700', marginLeft: 4 },
+  smartBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.22)', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6, marginLeft: 10, alignSelf: 'flex-end', marginBottom: 6 },
+  smartBadgeText: { color: '#fff', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+
   macroPctRow: { flexDirection: 'row', marginTop: 16, paddingVertical: 12, paddingHorizontal: 8, backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 12 },
   macroPctCol: { flex: 1, alignItems: 'center' },
   macroPctSep: { width: 1, backgroundColor: 'rgba(255,255,255,0.18)' },
@@ -716,15 +784,15 @@ const styles = StyleSheet.create({
   formulaToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 14 },
   formulaToggleText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
   formulaBox: { backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 12, padding: 14, marginTop: 12 },
-  formulaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+  formulaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, gap: 12 },
   formulaLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '600', flex: 1 },
   formulaValue: { color: '#fff', fontSize: 12, fontWeight: '800' },
   formulaTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, marginTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)' },
   formulaTotalLabel: { color: '#fff', fontSize: 13, fontWeight: '900', letterSpacing: 0.3 },
   formulaTotalValue: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  formulaWarn: { color: '#fde68a', fontSize: 11, fontWeight: '600', marginTop: 8, lineHeight: 16 },
   formulaOverride: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontStyle: 'italic', marginTop: 6, textAlign: 'center' },
 
-  // Sections
   sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginLeft: 4 },
   card: { borderRadius: 18, paddingVertical: 4, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
@@ -734,7 +802,6 @@ const styles = StyleSheet.create({
   bmiPill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
   bmiText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3 },
 
-  // Theme picker block (inside SETTINGS card)
   themeBlock: { paddingHorizontal: 16, paddingVertical: 14 },
   themeDescription: { fontSize: 11, fontWeight: '500', marginTop: 2, marginBottom: 12 },
   themeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -744,7 +811,6 @@ const styles = StyleSheet.create({
   themeName: { fontSize: 12, fontWeight: '800' },
   themeActiveBadge: { position: 'absolute', top: 6, right: 6, width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
 
-  // Weight tracking
   cardTitle: { fontSize: 16, fontWeight: '900', marginBottom: 4, letterSpacing: -0.2 },
   cardSubtitle: { fontSize: 12, fontWeight: '500', lineHeight: 18 },
   weightInputRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },

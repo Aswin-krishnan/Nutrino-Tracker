@@ -20,6 +20,7 @@ import { useFocusEffect } from 'expo-router';
 import { EntranceView } from '../../src/components/EntranceView';
 import { PressableScale } from '../../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 
 const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
   { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
@@ -43,6 +44,7 @@ export default function AddFoodScreen() {
   const { selectedDate } = useDate();
   const logDate = useMemo(() => getLocalDateString(selectedDate), [selectedDate]);
   const insets = useSafeAreaInsets();
+  const swipeHandlers = useSwipeBetweenTabs(1); // Add Food = tab 1
 
   // Custom templates + recents
   const [customFoods, setCustomFoods] = useState<CustomFoodTemplate[]>([]);
@@ -233,7 +235,7 @@ export default function AddFoodScreen() {
   const isCustom = (id: string) => id.startsWith('custom_');
 
   return (
-    <LinearGradient colors={bgColors} style={styles.container}>
+    <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]} keyboardShouldPersistTaps="handled">
 

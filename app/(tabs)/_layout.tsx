@@ -24,6 +24,9 @@ export default function RootLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Soft cross-fade between tabs (react-navigation v7 bottom-tabs).
+        // Pairs with the per-screen swipe gesture from useSwipeBetweenTabs.
+        animation: 'shift',
         tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 2, marginBottom: 4 },

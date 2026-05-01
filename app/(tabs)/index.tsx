@@ -13,6 +13,7 @@ import { PressableScale } from '../../src/components/PressableScale';
 import { Toast, ToastHandle } from '../../src/components/Toast';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -44,6 +45,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const dayStripRef = useRef<ScrollView>(null);
+  const swipeHandlers = useSwipeBetweenTabs(0); // Dashboard = tab 0
 
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [tempQuantity, setTempQuantity] = useState('');
@@ -370,7 +372,7 @@ export default function DashboardScreen() {
   };
 
   return (
-    <LinearGradient colors={bgColors} style={styles.container}>
+    <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
       {showPicker && (
         <DateTimePicker
           value={currentDate}
