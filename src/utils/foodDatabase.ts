@@ -316,5 +316,7 @@ export const LOCAL_FOOD_DB: CustomFoodTemplate[] = [
   { id: 'd_ice_vanilla', name: 'Ice Cream Vanilla', baseQuantity: 100, baseUnit: 'grams', baseCalories: 207, baseProtein: 3.5, baseCarbs: 24, baseFats: 11 },
   { id: 'd_ice_choc', name: 'Ice Cream Chocolate', baseQuantity: 100, baseUnit: 'grams', baseCalories: 216, baseProtein: 3.8, baseCarbs: 28, baseFats: 10 },
   { id: 'd_ice_straw', name: 'Ice Cream Strawberry', baseQuantity: 100, baseUnit: 'grams', baseCalories: 192, baseProtein: 3.2, baseCarbs: 24, baseFats: 9 },
-  { id: 'sn_maxvita_10', name: 'Maxvita Potato Chips (10 Rs)', baseQuantity: 1, baseUnit: 'packet', gramsPerPiece: 25, baseCalories: 135, baseProtein: 1.5, baseCarbs: 13, baseFats: 8.5 }
+  { id: 'sn_maxvita_10', name: 'Maxvita Potato Chips (10 Rs)', baseQuantity: 1, baseUnit: 'packet', gramsPerPiece: 25, baseCalories: 135, baseProtein: 1.5, baseCarbs: 13, baseFats: 8.5 },
+  { id: 'g_ck_breast_cooked', name: 'Chicken Breast (Cooked)', baseQuantity: 100, baseUnit: 'grams', baseCalories: 165, baseProtein: 31, baseCarbs: 0, baseFats: 3.6 },
+  { id: 'g_ck_cooked', name: 'Chicken (Cooked)', baseQuantity: 100, baseUnit: 'grams', baseCalories: 215, baseProtein: 26, baseCarbs: 0, baseFats: 11 }
 ];
