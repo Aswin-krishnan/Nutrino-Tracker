@@ -22,6 +22,10 @@ export interface UserProfile {
   /** Optional ISO date string (YYYY-MM-DD) — when paired with `targetWeight`,
    *  drives the "smart" daily-calorie calculation on Profile. */
   targetDate?: string;
+  /** True only when the user explicitly typed a calorie target into the
+   *  override field on Profile. Cleared whenever target weight or target
+   *  date changes so the smart auto-calc takes priority again. */
+  manualKcalOverride?: boolean;
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';

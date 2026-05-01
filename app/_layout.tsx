@@ -133,10 +133,11 @@ export default function RootLayout() {
             <Stack
               screenOptions={{
                 headerShown: false,
-                // Softer screen transitions — fades feel more "premium" than the
-                // default platform pop-in, especially for the login → tabs hop.
                 animation: 'fade',
                 animationDuration: 220,
+                // Match the dark theme's deepest background so navigation
+                // transitions never flash white between screens.
+                contentStyle: { backgroundColor: '#020617' },
               }}
             />
 

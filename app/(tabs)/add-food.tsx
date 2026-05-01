@@ -29,6 +29,28 @@ const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
   { key: 'snack',     label: 'Snack',     icon: 'cookie-bite' },
 ];
 
+/**
+ * Unit presets for the Create-Custom-Food form.
+ *
+ * Each preset has:
+ *  - the canonical `value` we store on the template
+ *  - a friendly display `label`
+ *  - a typical `defaultBase` that pre-fills the quantity field
+ *  - whether the unit is "piece-like" (i.e. it uses `gramsPerPiece` so users
+ *    can later log in grams or pieces interchangeably)
+ */
+const UNIT_PRESETS: { value: string; label: string; defaultBase: string; pieceLike: boolean }[] = [
+  { value: 'grams', label: 'Grams (g)',       defaultBase: '100', pieceLike: false },
+  { value: 'ml',    label: 'Millilitres (ml)', defaultBase: '100', pieceLike: false },
+  { value: 'piece', label: 'Piece',            defaultBase: '1',   pieceLike: true  },
+  { value: 'scoop', label: 'Scoop',            defaultBase: '1',   pieceLike: true  },
+  { value: 'slice', label: 'Slice',            defaultBase: '1',   pieceLike: true  },
+  { value: 'tbsp',  label: 'Tablespoon (tbsp)', defaultBase: '1',  pieceLike: true  },
+  { value: 'tsp',   label: 'Teaspoon (tsp)',    defaultBase: '1',  pieceLike: true  },
+  { value: 'cup',   label: 'Cup',               defaultBase: '1',  pieceLike: true  },
+  { value: 'bowl',  label: 'Bowl',              defaultBase: '1',  pieceLike: true  },
+];
+
 export default function AddFoodScreen() {
   const { theme } = useContext(ThemeContext);
   const { palette } = usePalette();
@@ -61,10 +83,16 @@ export default function AddFoodScreen() {
   const [cName, setCName] = useState('');
   const [cQty, setCQty]   = useState('100');
   const [cUnit, setCUnit] = useState('grams');
+  /** Optional: grams in 1 unit when `cUnit` is piece-like. Lets users later
+   *  log the food in either grams or the unit interchangeably. */
+  const [cGramsPerPiece, setCGramsPerPiece] = useState('');
   const [cKcal, setCKcal] = useState('0');
   const [cPro, setCPro]   = useState('0');
   const [cCarb, setCCarb] = useState('0');
   const [cFat, setCFat]   = useState('0');
+
+  const currentUnitPreset = UNIT_PRESETS.find(p => p.value === cUnit);
+  const isPieceLikeUnit = currentUnitPreset?.pieceLike ?? false;
 
   const [isLogging, setIsLogging] = useState(false);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
@@ -170,6 +198,7 @@ export default function AddFoodScreen() {
     setCName(t.name);
     setCQty(t.baseQuantity.toString());
     setCUnit(t.baseUnit);
+    setCGramsPerPiece(t.gramsPerPiece ? t.gramsPerPiece.toString() : '');
     setCKcal(t.baseCalories.toString());
     setCPro(t.baseProtein.toString());
     setCCarb(t.baseCarbs.toString());
@@ -179,7 +208,22 @@ export default function AddFoodScreen() {
   const resetCreateForm = () => {
     setEditingTemplateId(null);
     setCName(''); setCQty('100'); setCUnit('grams');
+    setCGramsPerPiece('');
     setCKcal('0'); setCPro('0'); setCCarb('0'); setCFat('0');
+  };
+
+  // When user switches unit in the create form, pre-fill the typical base
+  // quantity for that unit so they don't have to re-think it for piece-based
+  // foods (e.g. switching to "scoop" auto-fills 1, "grams" auto-fills 100).
+  const handleSelectCustomUnit = (unitValue: string) => {
+    setCUnit(unitValue);
+    const preset = UNIT_PRESETS.find(p => p.value === unitValue);
+    if (preset && (cQty === '100' || cQty === '1' || !cQty)) {
+      setCQty(preset.defaultBase);
+    }
+    if (!preset?.pieceLike) {
+      setCGramsPerPiece('');
+    }
   };
 
   const handleSaveCustom = async () => {
@@ -192,6 +236,7 @@ export default function AddFoodScreen() {
     setIsSavingTemplate(true);
     try {
       const id = editingTemplateId ?? `custom_${Date.now()}`;
+      const gpp = parseFloat(cGramsPerPiece);
       const nft: CustomFoodTemplate = {
         id,
         name: cName.trim(),
@@ -201,6 +246,7 @@ export default function AddFoodScreen() {
         baseProtein:  parseFloat(cPro)  || 0,
         baseCarbs:    parseFloat(cCarb) || 0,
         baseFats:     parseFloat(cFat)  || 0,
+        ...(isPieceLikeUnit && !isNaN(gpp) && gpp > 0 ? { gramsPerPiece: gpp } : {}),
       };
       await saveCustomFoodTemplate(nft);
       setCustomFoods(await getCustomFoodTemplates());
@@ -445,41 +491,142 @@ export default function AddFoodScreen() {
                 </View>
               )}
 
+              {/* Name */}
               <View style={styles.inputGroup}>
-                <Text style={[styles.labelDark, {color: textSecondary}]}>Name</Text>
-                <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cName} onChangeText={setCName} placeholder="e.g. Optimum Nutrition Whey" placeholderTextColor={textSecondary}/>
+                <Text style={[styles.labelDark, {color: textSecondary}]}>Food name</Text>
+                <TextInput
+                  style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]}
+                  value={cName}
+                  onChangeText={setCName}
+                  placeholder="e.g. Optimum Nutrition Gold Standard Whey"
+                  placeholderTextColor={textSecondary}
+                />
+              </View>
+
+              {/* Unit selector — chip row */}
+              <Text style={[styles.labelDark, {color: textSecondary, marginTop: 4}]}>Unit</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.unitChipsRow}>
+                {UNIT_PRESETS.map(preset => {
+                  const active = cUnit === preset.value;
+                  return (
+                    <PressableScale
+                      key={preset.value}
+                      onPress={() => handleSelectCustomUnit(preset.value)}
+                      style={[
+                        styles.unitChip,
+                        {
+                          borderColor: active ? palette.primary : borderColor,
+                          backgroundColor: active ? palette.primary + '1f' : 'transparent',
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.unitChipText, { color: active ? palette.primary : textPrimary, fontWeight: active ? '900' : '700' }]}>
+                        {preset.label}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Reference quantity (per N units) + optional grams-per-piece */}
+              <View style={styles.macroRow}>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.labelDark, {color: textSecondary}]}>
+                    Per ({cUnit})
+                  </Text>
+                  <TextInput
+                    style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]}
+                    value={cQty}
+                    onChangeText={setCQty}
+                    keyboardType="numeric"
+                    placeholder={currentUnitPreset?.defaultBase ?? '1'}
+                  />
+                </View>
+                {isPieceLikeUnit && (
+                  <View style={styles.inputGroupCol}>
+                    <Text style={[styles.labelDark, {color: textSecondary}]}>
+                      Grams per {cUnit}
+                    </Text>
+                    <TextInput
+                      style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]}
+                      value={cGramsPerPiece}
+                      onChangeText={setCGramsPerPiece}
+                      keyboardType="numeric"
+                      placeholder="optional"
+                    />
+                  </View>
+                )}
+              </View>
+
+              {isPieceLikeUnit && (
+                <Text style={[styles.helpText, { color: textSecondary }]}>
+                  Add the grams-per-{cUnit} to log this food in either {cUnit}s or grams later.
+                </Text>
+              )}
+
+              {/* Macros — clean 2x2 grid */}
+              <Text style={[styles.labelDark, { color: textSecondary, marginTop: 18 }]}>
+                Nutrition per {cQty || currentUnitPreset?.defaultBase || '1'} {cUnit}
+              </Text>
+              <View style={styles.macroRow}>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Calories</Text>
+                  <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
+                    <TextInput
+                      style={[styles.inputLightInner, { color: textPrimary }]}
+                      value={cKcal}
+                      onChangeText={setCKcal}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={textSecondary}
+                    />
+                    <Text style={[styles.inputSuffix, { color: textSecondary }]}>kcal</Text>
+                  </View>
+                </View>
+                <View style={styles.inputGroupCol}>
+                  <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Protein</Text>
+                  <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
+                    <TextInput
+                      style={[styles.inputLightInner, { color: textPrimary }]}
+                      value={cPro}
+                      onChangeText={setCPro}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={textSecondary}
+                    />
+                    <Text style={[styles.inputSuffix, { color: textSecondary }]}>g</Text>
+                  </View>
+                </View>
               </View>
 
               <View style={styles.macroRow}>
                 <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Base quantity</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cQty} onChangeText={setCQty} keyboardType="numeric" placeholder="100"/>
+                  <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Carbs</Text>
+                  <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
+                    <TextInput
+                      style={[styles.inputLightInner, { color: textPrimary }]}
+                      value={cCarb}
+                      onChangeText={setCCarb}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={textSecondary}
+                    />
+                    <Text style={[styles.inputSuffix, { color: textSecondary }]}>g</Text>
+                  </View>
                 </View>
                 <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Unit</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cUnit} onChangeText={setCUnit} placeholder="grams, scoop, piece"/>
-                </View>
-              </View>
-
-              <View style={styles.macroRow}>
-                <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Calories</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cKcal} onChangeText={setCKcal} keyboardType="numeric" placeholder="0"/>
-                </View>
-                <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Protein (g)</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cPro} onChangeText={setCPro} keyboardType="numeric" placeholder="0"/>
-                </View>
-              </View>
-
-              <View style={styles.macroRow}>
-                <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Carbs (g)</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cCarb} onChangeText={setCCarb} keyboardType="numeric" placeholder="0"/>
-                </View>
-                <View style={styles.inputGroupCol}>
-                  <Text style={[styles.labelDark, {color: textSecondary}]}>Fats (g)</Text>
-                  <TextInput style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]} value={cFat} onChangeText={setCFat} keyboardType="numeric" placeholder="0"/>
+                  <Text style={[styles.macroFieldLabel, {color: textSecondary}]}>Fat</Text>
+                  <View style={[styles.inputWithSuffix, {backgroundColor: inputBg, borderColor}]}>
+                    <TextInput
+                      style={[styles.inputLightInner, { color: textPrimary }]}
+                      value={cFat}
+                      onChangeText={setCFat}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={textSecondary}
+                    />
+                    <Text style={[styles.inputSuffix, { color: textSecondary }]}>g</Text>
+                  </View>
                 </View>
               </View>
 
@@ -557,6 +704,18 @@ const styles = StyleSheet.create({
   formulaLabel: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
   formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', color: '#1e293b', width: 100, textAlign: 'center' },
   mathNote: { fontSize: 12, fontStyle: 'italic', marginBottom: 25, paddingHorizontal: 5, marginTop: 2, lineHeight: 18 },
+  // Custom-food unit chips
+  unitChipsRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 8, marginBottom: 16, marginTop: 6 },
+  unitChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5 },
+  unitChipText: { fontSize: 12 },
+  helpText: { fontSize: 12, fontWeight: '500', lineHeight: 17, marginTop: -4, marginBottom: 14, fontStyle: 'italic' },
+
+  // Macro field with inline suffix (kcal, g)
+  macroFieldLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', marginBottom: 6, letterSpacing: 0.6 },
+  inputWithSuffix: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14 },
+  inputLightInner: { flex: 1, paddingVertical: 12, fontSize: 16, fontWeight: '700' },
+  inputSuffix: { fontSize: 12, fontWeight: '700', marginLeft: 6 },
+
   recentHeader: { fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 10, marginTop: 5 },
   recentHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 5 },
   clearRecentsBtn: { paddingVertical: 4, paddingHorizontal: 8 },

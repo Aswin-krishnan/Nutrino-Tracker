@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import {
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { PressableScale } from './PressableScale';
 
 export type EditOption = { value: string; label: string };
@@ -32,47 +43,83 @@ interface PickerProps extends BaseProps {
   mode: 'picker';
   options: EditOption[];
   selected: string;
-  /** When the user taps a chip, we commit + close immediately (no Save button). */
   onSelect: (value: string) => void;
 }
 
 type Props = NumericProps | PickerProps;
 
 /**
- * Reusable edit sheet for Profile stat rows.
- *
- *  - `mode: 'numeric'` shows a labeled input with an optional unit suffix and
- *    Cancel/Save buttons.
- *  - `mode: 'picker'` shows chip options that auto-commit on tap (iOS-Settings
- *    style).
+ * Edit-stat overlay rendered as a sibling Animated.View instead of a native
+ * `<Modal>`. Native Modal on Android creates a new OS window and runs its
+ * own animation alongside `KeyboardAvoidingView` and `autoFocus`, which was
+ * the source of the stutter. A pure-JS Animated overlay sidesteps the
+ * window creation and stays smooth.
  */
 export const EditStatModal: React.FC<Props> = (props) => {
   const { visible, title, subtitle, onCancel, colors } = props;
   const [draft, setDraft] = useState('');
   const inputRef = useRef<TextInput>(null);
 
+  // Fade overlay in/out
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(visible);
+
   useEffect(() => {
-    if (props.mode === 'numeric' && visible) setDraft(props.initial);
+    if (visible) {
+      setMounted(true);
+      Animated.timing(opacity, {
+        toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true,
+      }).start();
+    } else if (mounted) {
+      Animated.timing(opacity, {
+        toValue: 0, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true,
+      }).start(({ finished }) => { if (finished) setMounted(false); });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  // Delay focus until the modal's fade-in is finished. Auto-focusing on
-  // mount used to compete with the Modal's animation and the keyboard
-  // pop-up at the same time, causing a noticeable stutter on every open.
+  // Seed draft when becoming visible
+  useEffect(() => {
+    if (visible && props.mode === 'numeric') setDraft(props.initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  // Delay focus until the fade-in is done — focusing during the animation
+  // is what produced the visible stutter.
   useEffect(() => {
     if (visible && props.mode === 'numeric') {
-      const t = setTimeout(() => inputRef.current?.focus(), 240);
+      const t = setTimeout(() => inputRef.current?.focus(), 220);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, props.mode]);
 
+  if (!mounted && !visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}>
-        <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <Animated.View
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={[StyleSheet.absoluteFill, styles.layer, { opacity }]}
+    >
+      {/* Backdrop — tap dismisses */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onCancel}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
+      </Pressable>
+
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.center}
+        pointerEvents="box-none"
+      >
+        <View
+          style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          // Stop tap-through to the backdrop
+          onStartShouldSetResponder={() => true}
+        >
           <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
-          {subtitle && <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>}
+          {subtitle ? (
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+          ) : null}
 
           {props.mode === 'numeric' ? (
             <View style={[styles.inputRow, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
@@ -123,7 +170,7 @@ export const EditStatModal: React.FC<Props> = (props) => {
             </ScrollView>
           )}
 
-          {props.mode === 'numeric' && (
+          {props.mode === 'numeric' ? (
             <View style={styles.actions}>
               <PressableScale onPress={onCancel} style={[styles.btn, styles.btnGhost, { borderColor: colors.border }]}>
                 <Text style={[styles.btnText, { color: colors.textSecondary }]}>Cancel</Text>
@@ -135,20 +182,20 @@ export const EditStatModal: React.FC<Props> = (props) => {
                 <Text style={[styles.btnText, { color: '#fff' }]}>Save</Text>
               </PressableScale>
             </View>
-          )}
-          {props.mode === 'picker' && (
+          ) : (
             <PressableScale onPress={onCancel} style={[styles.btn, styles.btnGhost, { borderColor: colors.border, marginTop: 12 }]}>
               <Text style={[styles.btnText, { color: colors.textSecondary }]}>Cancel</Text>
             </PressableScale>
           )}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 28 },
+  layer: { zIndex: 9999, elevation: 50 },
+  center: { flex: 1, justifyContent: 'center', padding: 28 },
   box: {
     borderRadius: 24,
     padding: 24,
@@ -157,7 +204,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.3,
     shadowRadius: 20,
-    elevation: 10,
+    elevation: 12,
   },
   title: { fontSize: 18, fontWeight: '900', marginBottom: 4 },
   subtitle: { fontSize: 13, fontWeight: '500', marginBottom: 14, lineHeight: 18 },

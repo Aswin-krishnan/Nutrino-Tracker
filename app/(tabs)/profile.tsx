@@ -207,9 +207,17 @@ export default function ProfileScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wNum, hNum, aNum, gender, activityLevel, goal, tgtW, targetDate]);
 
-  const displayedTargetKcal = profile?.targetCalories
-    ?? calc.smartTarget
-    ?? calc.baseTarget;
+  // Display priority:
+  //  1. Explicit user override → saved profile.targetCalories
+  //  2. Smart auto-calc (target weight + target date) → live calc.smartTarget
+  //  3. Default (TDEE + goal offset) → calc.baseTarget
+  // This ensures changing target weight or target date immediately updates
+  // the displayed kcal — without it, the saved profile.targetCalories was
+  // always winning and the field looked frozen.
+  const isManualOverride = profile?.manualKcalOverride === true;
+  const displayedTargetKcal = isManualOverride && profile?.targetCalories
+    ? profile.targetCalories
+    : (calc.smartTarget ?? calc.baseTarget ?? profile?.targetCalories ?? 2000);
 
   // Macro percentages (from current profile)
   const macros = profile?.macroSplit ?? { protein: 0, carbs: 0, fats: 0 };
@@ -220,7 +228,10 @@ export default function ProfileScreen() {
 
   // ── Persist with smart-kcal awareness ─────────────────────────────
 
-  const persistProfile = async (overrides: Partial<UserProfile>, opts?: { scaleMacrosToTarget?: number }) => {
+  const persistProfile = async (
+    overrides: Partial<UserProfile>,
+    opts?: { scaleMacrosToTarget?: number; isManualKcalEdit?: boolean }
+  ) => {
     Keyboard.dismiss();
     const w = parseFloat(overrides.weight !== undefined ? String(overrides.weight) : weight);
     const h = parseFloat(overrides.height !== undefined ? String(overrides.height) : height);
@@ -236,14 +247,15 @@ export default function ProfileScreen() {
     const tw = overrides.targetWeight !== undefined ? overrides.targetWeight as number | undefined : (parseFloat(targetWeight) || undefined);
     const td = (overrides.targetDate !== undefined ? overrides.targetDate as string | undefined : (targetDate || undefined));
 
-    // Recompute smart kcal with the candidate values
+    // Smart kcal — same formula as the live `calc.smartTarget` so display
+    // and saved value never disagree by rounding.
     let smartTarget: number | null = null;
     if (tw && tw > 0 && td) {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const target = new Date(td);
       const days = Math.max(1, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
-      const bmr = 10 * w + 6.25 * h + (-5 * a) + (g === 'male' ? 5 : -161);
-      const tdee = Math.round(bmr * ACTIVITY_MULT[al]);
+      const bmrLocal = Math.round(10 * w + 6.25 * h + (-5 * a) + (g === 'male' ? 5 : -161));
+      const tdee = Math.round(bmrLocal * ACTIVITY_MULT[al]);
       const kgDelta = w - tw;
       let dailyDelta = (kgDelta * KCAL_PER_KG) / days;
       if (Math.abs(dailyDelta) > MAX_DAILY_DEFICIT) {
@@ -252,10 +264,36 @@ export default function ProfileScreen() {
       smartTarget = Math.max(1200, Math.round(tdee - dailyDelta));
     }
 
-    // Base calculator (reused for default macros split)
+    // Base TDEE+goal calculator (used to compute the macro split percentages)
     const calculated = calculateProfileTargets(w, h || 170, a || 25, g, al, gl);
     const baseTarget = calculated.targetCalories!;
-    const finalKcal = opts?.scaleMacrosToTarget ?? smartTarget ?? baseTarget;
+
+    // Manual override flag handling. Cleared whenever target weight or
+    // target date change so smart auto-calc takes priority again.
+    let manualOverride = profile?.manualKcalOverride ?? false;
+    if (overrides.targetWeight !== undefined || overrides.targetDate !== undefined) {
+      manualOverride = false;
+    }
+    if (opts?.isManualKcalEdit) {
+      manualOverride = true;
+    }
+
+    // Pick final kcal:
+    //  - manual edit just happened → use opts.scaleMacrosToTarget
+    //  - existing manual override + we're not changing smart inputs → keep saved
+    //  - smart inputs set → use smartTarget
+    //  - else → baseTarget
+    let finalKcal: number;
+    if (opts?.scaleMacrosToTarget !== undefined) {
+      finalKcal = opts.scaleMacrosToTarget;
+    } else if (manualOverride && profile?.targetCalories) {
+      finalKcal = profile.targetCalories;
+    } else if (smartTarget) {
+      finalKcal = smartTarget;
+    } else {
+      finalKcal = baseTarget;
+    }
+
     const scaleRatio = finalKcal / baseTarget;
     const macros = {
       protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
@@ -276,14 +314,8 @@ export default function ProfileScreen() {
       waterGoal: parseInt(overrides.waterGoal !== undefined ? String(overrides.waterGoal) : waterGoal) || 8,
       targetWeight: tw,
       targetDate: td,
-      ...overrides,
+      manualKcalOverride: manualOverride,
     };
-    // Apply overrides last for fields we've explicitly handled but want
-    // ground truth from above
-    next.targetCalories = finalKcal;
-    next.macroSplit = macros;
-    next.targetWeight = tw;
-    next.targetDate = td;
 
     setProfile(next);
     setTargetKcal(next.targetCalories.toString());
@@ -370,12 +402,14 @@ export default function ProfileScreen() {
       case 'targetKcal':
         return {
           mode: 'numeric', title: 'Daily calorie target',
-          subtitle: 'Override the calculated target. Macros rescale to match.',
+          subtitle: 'Override the calculated target. Macros rescale to match. Set target weight + date to switch back to auto.',
           initial: targetKcal || displayedTargetKcal.toString(),
           placeholder: '2000', suffix: 'kcal',
           onSave: async (v) => {
             const k = parseInt(v); setTargetKcal(v); closeEdit();
-            if (!isNaN(k) && k > 0) await persistProfile({}, { scaleMacrosToTarget: k });
+            if (!isNaN(k) && k > 0) {
+              await persistProfile({}, { scaleMacrosToTarget: k, isManualKcalEdit: true });
+            }
           },
         };
       case 'targetWeight':
@@ -495,7 +529,7 @@ export default function ProfileScreen() {
                       ⚠ Capped at safe rate (~1 kg/week). Realistic date: {calc.smart.achievableDate}
                     </Text>
                   )}
-                  {profile?.targetCalories !== undefined && profile.targetCalories !== (calc.smartTarget ?? calc.baseTarget) && (
+                  {isManualOverride && profile?.targetCalories !== undefined && (
                     <Text style={styles.formulaOverride}>
                       Manually overridden to {profile.targetCalories} kcal.
                     </Text>
