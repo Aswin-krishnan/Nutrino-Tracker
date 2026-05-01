@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image, ScrollView, Animated } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image, ScrollView, Animated, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { saveAuthState } from '../src/utils/storage';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { auth } from '../src/config/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
 import { EntranceView } from '../src/components/EntranceView';
+import { PressableScale } from '../src/components/PressableScale';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -178,11 +179,13 @@ export default function LoginScreen() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity onPress={handleAuthenticate} disabled={loading}>
+          <PressableScale onPress={handleAuthenticate} disabled={loading}>
             <LinearGradient colors={['#2b6cb0', '#3182ce']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
-              <Text style={styles.btnText}>{loading ? 'Just a moment…' : (isSignUp ? 'Create account' : 'Log in')}</Text>
+              {loading
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Text style={styles.btnText}>{isSignUp ? 'Create account' : 'Log in'}</Text>}
             </LinearGradient>
-          </TouchableOpacity>
+          </PressableScale>
 
           <TouchableOpacity style={styles.btnGhost} onPress={() => { setIsSignUp(!isSignUp); setErrorMessage(null); }}>
             <Text style={styles.btnGhostText}>

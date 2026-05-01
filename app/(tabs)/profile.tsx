@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
 import { calculateProfileTargets } from '../../src/utils/calculations';
 import { saveProfile, getProfile, clearAuthState, clearAllLocalData, saveWeightEntry, getWeightHistory } from '../../src/utils/storage';
 import { WeightEntry } from '../../src/types';
 import { tokens } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
 import { AnimatedNumber } from '../../src/components/AnimatedNumber';
+import { PressableScale } from '../../src/components/PressableScale';
 import { auth as firebaseAuth } from '../../src/config/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
@@ -32,6 +33,8 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
   const [todayWeightInput, setTodayWeightInput] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isLoggingWeight, setIsLoggingWeight] = useState(false);
   const router = useRouter();
 
   // Theme configuration
@@ -118,9 +121,14 @@ export default function ProfileScreen() {
       waterGoal: wg
     };
 
-    setProfile(newProfile);
-    await saveProfile(newProfile);
-    Alert.alert('Saved', 'Your profile and targets are updated.');
+    setIsSavingProfile(true);
+    try {
+      setProfile(newProfile);
+      await saveProfile(newProfile);
+      Alert.alert('Saved', 'Your profile and targets are updated.');
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleLogTodayWeight = async () => {
@@ -130,16 +138,21 @@ export default function ProfileScreen() {
       Alert.alert('Invalid weight', 'Enter a number between 1 and 500 kg.');
       return;
     }
-    await saveWeightEntry(w);
-    // Also update the live profile weight so the calorie calc reflects it.
-    if (profile) {
-      const updated: UserProfile = { ...profile, weight: w };
-      await saveProfile(updated);
-      setProfile(updated);
-      setWeight(w.toString());
+    setIsLoggingWeight(true);
+    try {
+      await saveWeightEntry(w);
+      // Also update the live profile weight so the calorie calc reflects it.
+      if (profile) {
+        const updated: UserProfile = { ...profile, weight: w };
+        await saveProfile(updated);
+        setProfile(updated);
+        setWeight(w.toString());
+      }
+      setWeightHistory(await getWeightHistory());
+      setTodayWeightInput('');
+    } finally {
+      setIsLoggingWeight(false);
     }
-    setWeightHistory(await getWeightHistory());
-    setTodayWeightInput('');
   };
 
   const handleLogout = async () => {
@@ -267,11 +280,13 @@ export default function ProfileScreen() {
         </EntranceView>
 
         <EntranceView delay={120}>
-        <TouchableOpacity onPress={saveConfiguration} style={{marginBottom: 25}}>
+        <PressableScale onPress={saveConfiguration} disabled={isSavingProfile} style={{marginBottom: 25}}>
           <LinearGradient colors={['#3b82f6', '#2563eb']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
-            <Text style={styles.deployBtnText}>Save profile</Text>
+            {isSavingProfile
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Text style={styles.deployBtnText}>Save profile</Text>}
           </LinearGradient>
-        </TouchableOpacity>
+        </PressableScale>
 
         {profile && (
           <View style={[styles.resultCard, {backgroundColor: cardBg, borderColor}]}>
@@ -316,9 +331,11 @@ export default function ProfileScreen() {
                 onChangeText={setTodayWeightInput}
               />
             </View>
-            <TouchableOpacity onPress={handleLogTodayWeight} style={[styles.weightLogBtn, {backgroundColor: tokens.brand.primary}]}>
-              <Text style={styles.weightLogBtnText}>Log</Text>
-            </TouchableOpacity>
+            <PressableScale onPress={handleLogTodayWeight} disabled={isLoggingWeight} style={[styles.weightLogBtn, {backgroundColor: tokens.brand.primary}]}>
+              {isLoggingWeight
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Text style={styles.weightLogBtnText}>Log</Text>}
+            </PressableScale>
           </View>
 
           {weightHistory.length > 0 && (() => {
@@ -351,9 +368,9 @@ export default function ProfileScreen() {
         </View>
         </EntranceView>
 
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
+        <PressableScale onPress={handleLogout} style={styles.logoutBtn}>
           <Text style={styles.logoutText}>Sign out</Text>
-        </TouchableOpacity>
+        </PressableScale>
 
         <View style={{height: 60}}/>
       </ScrollView>

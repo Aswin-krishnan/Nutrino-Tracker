@@ -76,15 +76,15 @@ export const lightTheme: ThemeColors = {
 };
 
 export const darkTheme: ThemeColors = {
-  background: ['#050811', '#0f172a', '#1e293b'],
-  surface: 'rgba(30, 41, 59, 0.6)',
-  surfaceMuted: 'rgba(15, 23, 42, 0.8)',
+  background: ['#020617', '#0b1120', '#162033'],
+  surface: 'rgba(20, 28, 45, 0.85)',     // a touch more opaque so cards hold their own on AMOLED
+  surfaceMuted: 'rgba(10, 16, 28, 0.92)',
   textPrimary: '#f8fafc',
-  textSecondary: '#94a3b8',
+  textSecondary: '#9ca8bb',
   textMuted: '#64748b',
-  border: 'rgba(255, 255, 255, 0.08)',
-  borderStrong: 'rgba(255, 255, 255, 0.16)',
-  shimmer: 'rgba(255, 255, 255, 0.06)',
+  border: 'rgba(255, 255, 255, 0.10)',    // slightly stronger separation
+  borderStrong: 'rgba(255, 255, 255, 0.20)',
+  shimmer: 'rgba(255, 255, 255, 0.08)',
 };
 
 export const colorsFor = (theme: 'light' | 'dark'): ThemeColors =>

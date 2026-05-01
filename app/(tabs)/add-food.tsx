@@ -1,5 +1,5 @@
 import React, { useState, useContext, useMemo, useCallback, useRef, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Keyboard, KeyboardAvoidingView, Platform, Animated } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Keyboard, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
 import { FoodItem, CustomFoodTemplate, MealType } from '../../src/types';
 import {
   addFoodToLog,
@@ -18,6 +18,7 @@ import { ThemeContext } from '../../src/context/ThemeContext';
 import { useDate } from '../../src/context/DateContext';
 import { useFocusEffect } from 'expo-router';
 import { EntranceView } from '../../src/components/EntranceView';
+import { PressableScale } from '../../src/components/PressableScale';
 
 const MEAL_OPTIONS: { key: MealType; label: string; icon: string }[] = [
   { key: 'breakfast', label: 'Breakfast', icon: 'sun' },
@@ -59,6 +60,9 @@ export default function AddFoodScreen() {
   const [cPro, setCPro]   = useState('0');
   const [cCarb, setCCarb] = useState('0');
   const [cFat, setCFat]   = useState('0');
+
+  const [isLogging, setIsLogging] = useState(false);
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   // Toast (success/error feedback)
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
@@ -123,8 +127,9 @@ export default function AddFoodScreen() {
   };
 
   const handleLogFood = async () => {
-    if (!selectedTemplate) return;
+    if (!selectedTemplate || isLogging) return;
     Keyboard.dismiss();
+    setIsLogging(true);
     try {
       const finalItem: FoodItem = {
         id: Date.now().toString(),
@@ -147,6 +152,8 @@ export default function AddFoodScreen() {
     } catch (e: any) {
       console.error('Log Food Error:', e);
       showToast("Couldn't save — try again", 'error');
+    } finally {
+      setIsLogging(false);
     }
   };
 
@@ -175,22 +182,28 @@ export default function AddFoodScreen() {
       showToast('Add a name and a base quantity', 'error');
       return;
     }
-    const id = editingTemplateId ?? `custom_${Date.now()}`;
-    const nft: CustomFoodTemplate = {
-      id,
-      name: cName.trim(),
-      baseQuantity: parseFloat(cQty) || 100,
-      baseUnit: cUnit.trim(),
-      baseCalories: parseFloat(cKcal) || 0,
-      baseProtein:  parseFloat(cPro)  || 0,
-      baseCarbs:    parseFloat(cCarb) || 0,
-      baseFats:     parseFloat(cFat)  || 0,
-    };
-    await saveCustomFoodTemplate(nft);
-    setCustomFoods(await getCustomFoodTemplates());
-    showToast(editingTemplateId ? 'Food updated' : 'Food saved');
-    resetCreateForm();
-    setMode('search');
+    if (isSavingTemplate) return;
+    setIsSavingTemplate(true);
+    try {
+      const id = editingTemplateId ?? `custom_${Date.now()}`;
+      const nft: CustomFoodTemplate = {
+        id,
+        name: cName.trim(),
+        baseQuantity: parseFloat(cQty) || 100,
+        baseUnit: cUnit.trim(),
+        baseCalories: parseFloat(cKcal) || 0,
+        baseProtein:  parseFloat(cPro)  || 0,
+        baseCarbs:    parseFloat(cCarb) || 0,
+        baseFats:     parseFloat(cFat)  || 0,
+      };
+      await saveCustomFoodTemplate(nft);
+      setCustomFoods(await getCustomFoodTemplates());
+      showToast(editingTemplateId ? 'Food updated' : 'Food saved');
+      resetCreateForm();
+      setMode('search');
+    } finally {
+      setIsSavingTemplate(false);
+    }
   };
 
   const handleDeleteCustom = (t: CustomFoodTemplate) => {
@@ -407,11 +420,13 @@ export default function AddFoodScreen() {
                     </View>
                   </View>
 
-                  <TouchableOpacity onPress={handleLogFood} style={{marginTop: 10}}>
+                  <PressableScale onPress={handleLogFood} disabled={isLogging} style={{marginTop: 10}}>
                     <LinearGradient colors={['#0d9488', '#14b8a6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnSuccess}>
-                      <Text style={styles.btnText}>Add to log</Text>
+                      {isLogging
+                        ? <ActivityIndicator size="small" color="#fff" />
+                        : <Text style={styles.btnText}>Add to log</Text>}
                     </LinearGradient>
-                  </TouchableOpacity>
+                  </PressableScale>
                 </LinearGradient>
               )}
             </View>
@@ -462,11 +477,13 @@ export default function AddFoodScreen() {
                 </View>
               </View>
 
-              <TouchableOpacity onPress={handleSaveCustom} style={{marginTop: 15}}>
+              <PressableScale onPress={handleSaveCustom} disabled={isSavingTemplate} style={{marginTop: 15}}>
                 <LinearGradient colors={['#2563eb', '#3b82f6']} start={{x:0, y:0}} end={{x:1, y:1}} style={styles.btnPrimary}>
-                  <Text style={styles.btnText}>{editingTemplateId ? 'Update food' : 'Save food'}</Text>
+                  {isSavingTemplate
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <Text style={styles.btnText}>{editingTemplateId ? 'Update food' : 'Save food'}</Text>}
                 </LinearGradient>
-              </TouchableOpacity>
+              </PressableScale>
 
               {editingTemplateId && (
                 <TouchableOpacity onPress={() => { resetCreateForm(); setMode('search'); }} style={{marginTop: 10, alignItems: 'center'}}>

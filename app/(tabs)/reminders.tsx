@@ -8,6 +8,7 @@ import { ThemeContext } from '../../src/context/ThemeContext';
 import { useFocusEffect } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { EntranceView } from '../../src/components/EntranceView';
+import { PressableScale } from '../../src/components/PressableScale';
 
 // Notification handler is globally defined in _layout.tsx
 
@@ -311,13 +312,13 @@ export default function RemindersScreen() {
         </EntranceView>
 
         <EntranceView delay={180}>
-        <TouchableOpacity
+        <PressableScale
           style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
           onPress={sendTestNotification}
         >
           <Ionicons name="notifications-outline" size={16} color="#3b82f6" style={{marginRight: 10}} />
           <Text style={styles.diagnosticText}>Send a test notification</Text>
-        </TouchableOpacity>
+        </PressableScale>
         </EntranceView>
 
         <View style={{height: 60}}/>

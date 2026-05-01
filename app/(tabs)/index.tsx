@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
@@ -8,6 +8,10 @@ import { tokens } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
 import { AnimatedNumber } from '../../src/components/AnimatedNumber';
 import { Shimmer } from '../../src/components/Shimmer';
+import { AnimatedProgressBar } from '../../src/components/AnimatedProgressBar';
+import { PressableScale } from '../../src/components/PressableScale';
+import { Toast, ToastHandle } from '../../src/components/Toast';
+import { useRouter } from 'expo-router';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -35,6 +39,7 @@ export default function DashboardScreen() {
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
+  const router = useRouter();
 
   const [editingFood, setEditingFood] = useState<FoodItem | null>(null);
   const [tempQuantity, setTempQuantity] = useState('');
@@ -42,6 +47,13 @@ export default function DashboardScreen() {
   // Bulk Selection
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedFoodIds, setSelectedFoodIds] = useState<string[]>([]);
+
+  // Inline loading state for the edit-meal modal save button
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Lightweight toast for non-critical failures (water + log refresh) so we
+  // don't yank the user out of flow with a modal Alert.
+  const toastRef = useRef<ToastHandle>(null);
 
   // Theme configuration
   const bgColors = (isDark ? ['#050811', '#0f172a', '#1e293b'] : ['#f8fafc', '#f1f5f9', '#e2e8f0']) as readonly [string, string, ...string[]];
@@ -142,7 +154,7 @@ export default function DashboardScreen() {
       await addWaterToLog(dateStr, 1);
       loadData();
     } catch (e: any) {
-      Alert.alert('Water', "Couldn't save — try again.");
+      toastRef.current?.show("Couldn't save water", 'error');
     }
   };
 
@@ -153,7 +165,7 @@ export default function DashboardScreen() {
       await addWaterToLog(dateStr, -1);
       loadData();
     } catch (e: any) {
-      Alert.alert('Water', "Couldn't update — try again.");
+      toastRef.current?.show("Couldn't update water", 'error');
     }
   };
 
@@ -238,6 +250,24 @@ export default function DashboardScreen() {
     }
   }, [streakDays]);
 
+  // Goal-hit celebration: when kcal lands within 95–105% of target, briefly
+  // pulse + glow the hero card emerald. Computed from raw state so it's
+  // available before the early-return guards (rules of hooks).
+  const totalKcalToday = log?.totalCalories ?? 0;
+  const goalHit = !!profile
+    && totalKcalToday > 0
+    && totalKcalToday >= profile.targetCalories * 0.95
+    && totalKcalToday <= profile.targetCalories * 1.05;
+  const heroPulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (goalHit) {
+      Animated.sequence([
+        Animated.timing(heroPulse, { toValue: 1.02, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(heroPulse, { toValue: 1,    duration: 320, easing: Easing.in(Easing.quad),  useNativeDriver: true }),
+      ]).start();
+    }
+  }, [goalHit]);
+
   // Skeleton loader: shown briefly on first mount before AsyncStorage read
   // resolves. The shimmer sweep makes the placeholder feel alive instead of
   // looking like a frozen UI.
@@ -293,21 +323,25 @@ export default function DashboardScreen() {
 
   const renderProgressBar = (label: string, consumed: number, target: number, gradientColors: readonly [string, string, ...string[]], bgColorLocal: string) => {
     const safeTarget = target > 0 ? target : 1;
-    const widthPercent = Math.min((consumed / safeTarget) * 100, 100);
+    const pct = Math.min(Math.round((consumed / safeTarget) * 100), 999);
     return (
       <View style={styles.progressBlock} key={label}>
         <View style={styles.progressLabelRow}>
-          <Text style={[styles.progressLabel, {color: textPrimary}]}>{label}</Text>
+          <View style={{flexDirection: 'row', alignItems: 'center', flex: 1}}>
+            <Text style={[styles.progressLabel, {color: textPrimary}]}>{label}</Text>
+            <View style={[styles.macroPctPill, { backgroundColor: pct >= 100 ? 'rgba(16, 185, 129, 0.15)' : (isDark ? 'rgba(148, 163, 184, 0.15)' : '#f1f5f9') }]}>
+              <Text style={[styles.macroPctText, { color: pct >= 100 ? '#10b981' : textSecondary }]}>{pct}%</Text>
+            </View>
+          </View>
           <Text style={[styles.progressValue, {color: textSecondary}]}>{consumed} / {target}g</Text>
         </View>
-        <View style={[styles.progressTrack, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : bgColorLocal }]}>
-          <LinearGradient
-            colors={gradientColors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={[styles.progressFill, { width: `${widthPercent}%` }]}
-          />
-        </View>
+        <AnimatedProgressBar
+          value={consumed}
+          target={target}
+          colors={gradientColors}
+          trackColor={isDark ? 'rgba(255,255,255,0.1)' : bgColorLocal}
+          height={14}
+        />
       </View>
     );
   };
@@ -327,30 +361,53 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" />}
       >
-        <View style={[styles.dateSelectorRow, {backgroundColor: cardBg, borderColor: borderColor}]}>
-          <TouchableOpacity onPress={() => setShowPicker(true)} style={styles.dateCenter}>
-            <FontAwesome5 name="calendar-alt" size={16} color="#3b82f6" style={{marginRight: 10}}/>
-            <Text style={[styles.dateTitle, {color: textPrimary}]}>
-              {currentDate.toDateString() === new Date().toDateString() ? 'Today' : currentDate.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'})}
-            </Text>
-            <FontAwesome5 name="chevron-down" size={12} color="#94a3b8" style={{marginLeft: 10}}/>
-          </TouchableOpacity>
-          
-          {currentDate.toDateString() !== new Date().toDateString() && (
-            <TouchableOpacity 
-              onPress={() => {
-                setCurrentDate(new Date());
-                loadData();
-              }}
-              style={styles.todayResetBtn}
-            >
-              <Text style={styles.todayResetText}>TODAY</Text>
-            </TouchableOpacity>
-          )}
+        {/* 7-day strip — last 7 days as tappable chips, today on the right.
+            Calendar icon opens the full picker for going further back. */}
+        <View style={styles.dayStripRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dayStripScroll}
+            ref={(ref) => { /* could auto-scroll to today; native default is fine */ }}
+          >
+            {(() => {
+              const days: Date[] = [];
+              for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                days.push(d);
+              }
+              return days.map(d => {
+                const isSelected = d.toDateString() === currentDate.toDateString();
+                const isToday = d.toDateString() === new Date().toDateString();
+                return (
+                  <PressableScale
+                    key={d.toISOString()}
+                    onPress={() => setCurrentDate(d)}
+                    style={[
+                      styles.dayChip,
+                      { backgroundColor: isSelected ? tokens.brand.primary : cardBg, borderColor: isSelected ? tokens.brand.primary : borderColor }
+                    ]}
+                  >
+                    <Text style={[styles.dayChipLetter, { color: isSelected ? 'rgba(255,255,255,0.85)' : textSecondary }]}>
+                      {d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 3).toUpperCase()}
+                    </Text>
+                    <Text style={[styles.dayChipNumber, { color: isSelected ? '#fff' : textPrimary }]}>
+                      {d.getDate()}
+                    </Text>
+                    {isToday && !isSelected && <View style={styles.dayChipTodayDot} />}
+                  </PressableScale>
+                );
+              });
+            })()}
+          </ScrollView>
 
-          <TouchableOpacity onPress={forceSync} style={{marginLeft: 10, padding: 5}}>
-            <Ionicons name="cloud-download-outline" size={20} color="#3b82f6" />
-          </TouchableOpacity>
+          <PressableScale onPress={() => setShowPicker(true)} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
+            <FontAwesome5 name="calendar-alt" size={14} color={tokens.brand.primary} />
+          </PressableScale>
+          <PressableScale onPress={forceSync} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
+            <Ionicons name="cloud-download-outline" size={16} color={tokens.brand.primary} />
+          </PressableScale>
         </View>
         
         <View style={styles.headerBlock}>
@@ -368,45 +425,47 @@ export default function DashboardScreen() {
         )}
 
         <EntranceView delay={60}>
-          <LinearGradient
-            colors={['#1e3a8a', '#2563eb', '#3b82f6']}
-            start={{x: 0, y: 0}}
-            end={{x: 1, y: 1}}
-            style={styles.heroCard}
-          >
-            {/* Decorative gradient orbs — give the hero a sense of depth */}
+          <Animated.View style={{ transform: [{ scale: heroPulse }] }}>
             <LinearGradient
-              colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
-              start={{x: 0, y: 0}} end={{x: 1, y: 1}}
-              style={styles.heroOrb1}
-              pointerEvents="none"
-            />
-            <LinearGradient
-              colors={['rgba(96,165,250,0.25)', 'rgba(96,165,250,0)']}
-              start={{x: 0, y: 0}} end={{x: 1, y: 1}}
-              style={styles.heroOrb2}
-              pointerEvents="none"
-            />
+              colors={goalHit ? ['#0d9488', '#14b8a6', '#2dd4bf'] : ['#1e3a8a', '#2563eb', '#3b82f6']}
+              start={{x: 0, y: 0}}
+              end={{x: 1, y: 1}}
+              style={[styles.heroCard, goalHit && { shadowColor: '#10b981', shadowOpacity: 0.5 }]}
+            >
+              {/* Decorative gradient orbs — give the hero a sense of depth */}
+              <LinearGradient
+                colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.heroOrb1}
+                pointerEvents="none"
+              />
+              <LinearGradient
+                colors={['rgba(96,165,250,0.25)', 'rgba(96,165,250,0)']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.heroOrb2}
+                pointerEvents="none"
+              />
 
-            <View style={styles.heroRow}>
-              <View style={{flex: 1}}>
-                <Text style={styles.heroTitle}>CALORIES TODAY</Text>
-                <AnimatedNumber value={consumedCal} style={styles.heroValue} />
-                <Text style={styles.heroTarget}>of {profile.targetCalories} kcal target</Text>
+              <View style={styles.heroRow}>
+                <View style={{flex: 1}}>
+                  <Text style={styles.heroTitle}>{goalHit ? 'GOAL HIT 🎯' : 'CALORIES TODAY'}</Text>
+                  <AnimatedNumber value={consumedCal} style={styles.heroValue} />
+                  <Text style={styles.heroTarget}>of {profile.targetCalories} kcal • {Math.round(calPercent)}% of target</Text>
+                </View>
+                <View style={styles.heroIconWrap}>
+                  <FontAwesome5 name={goalHit ? 'check' : 'fire'} size={28} color="#fff" />
+                </View>
               </View>
-              <View style={styles.heroIconWrap}>
-                <FontAwesome5 name="fire" size={28} color="#fff" />
+
+              <View style={styles.progressTrackBig}>
+                <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
               </View>
-            </View>
 
-            <View style={styles.progressTrackBig}>
-              <View style={[styles.progressFillBig, { width: `${calPercent}%` }]} />
-            </View>
-
-            <Text style={styles.heroRemaining}>
-              {kcalRemainingText}
-            </Text>
-          </LinearGradient>
+              <Text style={styles.heroRemaining}>
+                {kcalRemainingText}
+              </Text>
+            </LinearGradient>
+          </Animated.View>
         </EntranceView>
 
         {/* 7-day mini summary — only shown when viewing today */}
@@ -513,12 +572,12 @@ export default function DashboardScreen() {
                 </View>
              )}
              <View style={styles.waterActionRow}>
-               <TouchableOpacity style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
+               <PressableScale style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
                  <FontAwesome5 name="minus" size={14} color={waterAchieved ? "#fff" : textSecondary}/>
-               </TouchableOpacity>
-               <TouchableOpacity style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
+               </PressableScale>
+               <PressableScale style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
                  <FontAwesome5 name="plus" size={14} color={waterAchieved ? "#0f766e" : "#fff"}/>
-               </TouchableOpacity>
+               </PressableScale>
             </View>
           </View>
         </LinearGradient>
@@ -564,9 +623,15 @@ export default function DashboardScreen() {
 
           {(!log || log.foods.length === 0) ? (
             <View style={styles.emptyLogContainer}>
-              <FontAwesome5 name="utensils" size={24} color={textSecondary} style={{marginBottom: 10}}/>
-              <Text style={[styles.emptyLog, {color: textSecondary}]}>Nothing logged yet today.</Text>
-              <Text style={[styles.emptyLog, {color: textSecondary, fontSize: 13, fontWeight: '500', marginTop: 6}]}>Head to "Add food" to log your first meal.</Text>
+              <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? 'rgba(59,130,246,0.12)' : '#eff6ff' }]}>
+                <FontAwesome5 name="utensils" size={20} color={tokens.brand.primary} />
+              </View>
+              <Text style={[styles.emptyTitle, {color: textPrimary}]}>Nothing logged yet</Text>
+              <Text style={[styles.emptyBody, {color: textSecondary}]}>Add a meal to start tracking your day.</Text>
+              <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={styles.emptyCta}>
+                <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
+                <Text style={styles.emptyCtaText}>Add your first meal</Text>
+              </PressableScale>
             </View>
           ) : (
             visibleMeals.map((mealKey, mealIdx) => {
@@ -634,6 +699,8 @@ export default function DashboardScreen() {
         <View style={{height: 60}}/>
       </ScrollView>
 
+      <Toast ref={toastRef} />
+
       {/* Editing Modal */}
       {editingFood && (
           <Modal transparent animationType="fade">
@@ -669,30 +736,36 @@ export default function DashboardScreen() {
                 </View>
 
                 <View style={styles.modalActionRow}>
-                  <TouchableOpacity onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
+                  <PressableScale onPress={deleteFood} style={[styles.modalBtn, {backgroundColor: isDark ? 'transparent' : '#fff', borderWidth: 1, borderColor: '#ef4444'}]}>
                     <Text style={[styles.modalBtnText, {color: '#ef4444'}]}>Delete</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={async () => {
-                     // Save directly with the freshly-computed values instead of
-                     // round-tripping through state. The previous setEditingFood
-                     // + setTimeout(saveFoodEdits) pattern hit a stale-closure
-                     // bug where saveFoodEdits captured the OLD editingFood from
-                     // its render, so totals never updated.
-                     const updated: FoodItem = {
-                       ...editingFood,
-                       quantity: parseFloat(tempQuantity) || 0,
-                       calories: projectedKcal,
-                       protein: projectedPro,
-                       carbs: projectedCarb,
-                       fats: projectedFat,
-                     };
-                     const dateStr = getLocalDateString(currentDate);
-                     await updateFoodInLog(dateStr, updated);
-                     setEditingFood(null);
-                     loadData();
-                  }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
-                    <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save</Text>
-                  </TouchableOpacity>
+                  </PressableScale>
+                  <PressableScale
+                    disabled={isSavingEdit}
+                    onPress={async () => {
+                      if (isSavingEdit) return;
+                      setIsSavingEdit(true);
+                      try {
+                        const updated: FoodItem = {
+                          ...editingFood,
+                          quantity: parseFloat(tempQuantity) || 0,
+                          calories: projectedKcal,
+                          protein: projectedPro,
+                          carbs: projectedCarb,
+                          fats: projectedFat,
+                        };
+                        const dateStr = getLocalDateString(currentDate);
+                        await updateFoodInLog(dateStr, updated);
+                        setEditingFood(null);
+                        await loadData();
+                      } finally {
+                        setIsSavingEdit(false);
+                      }
+                   }} style={[styles.modalBtn, {backgroundColor: '#3b82f6'}]}>
+                    {isSavingEdit
+                      ? <ActivityIndicator size="small" color="#fff" />
+                      : <Text style={[styles.modalBtnText, {color: '#fff'}]}>Save</Text>
+                    }
+                  </PressableScale>
                 </View>
 
                 <TouchableOpacity onPress={() => setEditingFood(null)} style={styles.modalCloseBtn}>
@@ -718,6 +791,15 @@ const styles = StyleSheet.create({
   dateTitle: { fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
   todayResetBtn: { backgroundColor: '#3b82f6', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   todayResetText: { color: '#fff', fontSize: 10, fontWeight: '900' },
+
+  // 7-day strip
+  dayStripRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, gap: 8 },
+  dayStripScroll: { gap: 8, paddingRight: 4 },
+  dayChip: { width: 48, paddingVertical: 10, borderRadius: 16, alignItems: 'center', borderWidth: 1 },
+  dayChipLetter: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5, marginBottom: 4 },
+  dayChipNumber: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
+  dayChipTodayDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#3b82f6', marginTop: 4 },
+  dayStripIconBtn: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
 
   headerBlock: { marginTop: 5, marginBottom: 20 },
   greeting: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5 },
@@ -758,11 +840,18 @@ const styles = StyleSheet.create({
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   progressLabel: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
   progressValue: { fontSize: 14, fontWeight: '700' },
+  macroPctPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, marginLeft: 8 },
+  macroPctText: { fontSize: 11, fontWeight: '900' },
   progressTrack: { height: 14, borderRadius: 7, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 7 },
   
   logCard: { borderRadius: 24, padding: 20, shadowColor: '#000', shadowOffset: { width:0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
-  emptyLogContainer: { alignItems: 'center', paddingVertical: 25 },
+  emptyLogContainer: { alignItems: 'center', paddingVertical: 30, paddingHorizontal: 10 },
+  emptyIconCircle: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },
+  emptyTitle: { fontSize: 16, fontWeight: '900', marginBottom: 4 },
+  emptyBody: { fontSize: 13, fontWeight: '500', textAlign: 'center', marginBottom: 16 },
+  emptyCta: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#3b82f6', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
+  emptyCtaText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   emptyLog: { fontWeight: '600', fontSize: 15 },
   foodItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, paddingVertical: 18 },
   foodItemLast: { borderBottomWidth: 0, paddingBottom: 0 },
