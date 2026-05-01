@@ -1,27 +1,75 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
 import { calculateProfileTargets } from '../../src/utils/calculations';
-import { saveProfile, getProfile, clearAuthState, clearAllLocalData, saveWeightEntry, getWeightHistory } from '../../src/utils/storage';
-import { WeightEntry } from '../../src/types';
-import { tokens } from '../../src/theme/tokens';
+import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState } from '../../src/utils/storage';
+import { WeightEntry, UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
+import { palettes, PALETTE_LIST } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
-import { AnimatedNumber } from '../../src/components/AnimatedNumber';
 import { PressableScale } from '../../src/components/PressableScale';
+import { EditStatModal, EditOption } from '../../src/components/EditStatModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { auth as firebaseAuth } from '../../src/config/firebase';
-import { signOut } from 'firebase/auth';
 import { useRouter } from 'expo-router';
-import { UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
-import { FontAwesome5 } from '@expo/vector-icons';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
-import { palettes, PALETTE_LIST, PaletteId } from '../../src/theme/tokens';
+
+// ── Static lookup tables ───────────────────────────────────────────────
+
+const ACTIVITY_OPTIONS: EditOption[] = [
+  { value: 'sedentary',   label: 'Sedentary — desk job, little exercise' },
+  { value: 'light',       label: 'Light — exercise 1–3 days/week' },
+  { value: 'moderate',    label: 'Moderate — exercise 3–5 days/week' },
+  { value: 'active',      label: 'Active — exercise 6–7 days/week' },
+  { value: 'very_active', label: 'Very active — daily training + physical job' },
+];
+
+const GOAL_OPTIONS: EditOption[] = [
+  { value: 'cutting',     label: 'Lose weight (−500 kcal/day)' },
+  { value: 'maintenance', label: 'Maintain' },
+  { value: 'bulking',     label: 'Gain muscle (+500 kcal/day)' },
+];
+
+const GENDER_OPTIONS: EditOption[] = [
+  { value: 'male',   label: 'Male' },
+  { value: 'female', label: 'Female' },
+];
+
+const ACTIVITY_MULT: Record<ActivityLevel, number> = {
+  sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.9,
+};
+
+const GOAL_OFFSET: Record<GoalType, number> = {
+  cutting: -500, maintenance: 0, bulking: 500,
+};
+
+const GOAL_LABELS: Record<GoalType, string> = {
+  cutting: 'Cutting', maintenance: 'Maintaining', bulking: 'Bulking',
+};
+
+const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
+  sedentary: 'Sedentary', light: 'Light', moderate: 'Moderate',
+  active: 'Active', very_active: 'Very active',
+};
+
+// ───────────────────────────────────────────────────────────────────────
+
+type EditField =
+  | 'name'
+  | 'weight' | 'height' | 'age' | 'gender'
+  | 'goal' | 'activity' | 'targetKcal'
+  | 'waterGoal' | 'targetWeight'
+  | null;
 
 export default function ProfileScreen() {
   const { theme, toggleTheme, paletteId, setPaletteId } = useContext(ThemeContext);
   const { palette } = usePalette();
   const isDark = theme === 'dark';
+  const c = palette[theme];
+  // Color bundle for EditStatModal — combines theme surfaces + palette accent.
+  const modalColors = { ...c, primary: palette.primary };
 
+  // Profile state
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [name, setName] = useState('');
   const [weight, setWeight] = useState('');
   const [height, setHeight] = useState('');
@@ -30,33 +78,28 @@ export default function ProfileScreen() {
   const [goal, setGoal] = useState<GoalType>('maintenance');
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>('moderate');
   const [waterGoal, setWaterGoal] = useState('8');
-  
   const [targetKcal, setTargetKcal] = useState('');
+  const [targetWeight, setTargetWeight] = useState('');
 
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  // Weight tracking
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
   const [todayWeightInput, setTodayWeightInput] = useState('');
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isLoggingWeight, setIsLoggingWeight] = useState(false);
+
+  // Misc UI state
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [showFormula, setShowFormula] = useState(false);
+  const [editing, setEditing] = useState<EditField>(null);
+
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // Theme configuration — driven by the active palette
-  const c = palette[theme];
-  const bgColors = c.background;
-  const cardBg = c.surface;
-  const textPrimary = c.textPrimary;
-  const textSecondary = c.textSecondary;
-  const inputBg = c.surfaceMuted;
-  const borderColor = c.border;
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  useEffect(() => { loadData(); }, []);
 
   const loadData = async () => {
+    const [data, email] = await Promise.all([getProfile(), getAuthState()]);
+    setAuthEmail(email);
     setWeightHistory(await getWeightHistory());
-    const data = await getProfile();
     if (data) {
       setProfile(data);
       setName(data.name || '');
@@ -68,73 +111,59 @@ export default function ProfileScreen() {
       if (data.activityLevel) setActivityLevel(data.activityLevel);
       if (data.waterGoal !== undefined) setWaterGoal(data.waterGoal.toString());
       if (data.targetCalories !== undefined) setTargetKcal(data.targetCalories.toString());
+      if (data.targetWeight !== undefined) setTargetWeight(data.targetWeight.toString());
     }
   };
 
-  const autoGenerateMath = () => {
-    const w = parseFloat(weight);
-    const h = parseFloat(height);
-    const a = parseInt(age);
-
-    if (isNaN(w) || isNaN(h) || isNaN(a)) {
-      Alert.alert('Missing info', 'Fill in weight, height, and age first.');
-      return;
-    }
-    const calculated = calculateProfileTargets(w, h, a, gender, activityLevel, goal);
-    setTargetKcal(calculated.targetCalories?.toString() || '2000');
-  };
-
-  const saveConfiguration = async () => {
+  // Persist a profile update (any field). Recalculates macros from current
+  // values unless `keepCurrentMacros` is passed (used when only target kcal
+  // changes — we scale macros to the new target proportionally).
+  const persistProfile = async (overrides: Partial<UserProfile>, opts?: { scaleMacrosToTarget?: number }) => {
     Keyboard.dismiss();
-    const w = parseFloat(weight);
-    const h = parseFloat(height);
-    const a = parseInt(age);
-    const n = name.trim() || '';
-    const wg = parseInt(waterGoal) || 8;
-
-    if (isNaN(w)) {
-      Alert.alert('Weight needed', 'Enter your weight to calculate your daily targets.');
+    const w = parseFloat(overrides.weight !== undefined ? String(overrides.weight) : weight);
+    const h = parseFloat(overrides.height !== undefined ? String(overrides.height) : height);
+    const a = parseInt(overrides.age !== undefined ? String(overrides.age) : age);
+    const g = (overrides.gender ?? gender) as Gender;
+    const al = (overrides.activityLevel ?? activityLevel) as ActivityLevel;
+    const gl = (overrides.goal ?? goal) as GoalType;
+    if (isNaN(w) || w <= 0) {
+      Alert.alert('Weight needed', 'Enter your weight first.');
       return;
     }
 
-    const calculated = calculateProfileTargets(w, h || 170, a || 25, gender, activityLevel, goal);
-    
-    const customKcal = parseInt(targetKcal);
-    let finalKcal = calculated.targetCalories!;
-    
-    if (!isNaN(customKcal) && customKcal > 0 && targetKcal.trim() !== '') {
-       finalKcal = customKcal;
-    }
-    
-    setTargetKcal(finalKcal.toString());
-    const scaleRatio = finalKcal / calculated.targetCalories!;
-    
-    const newProfile: UserProfile = {
-      name: n,
+    const calculated = calculateProfileTargets(w, h || 170, a || 25, g, al, gl);
+    const baseTarget = calculated.targetCalories!;
+    const finalKcal = opts?.scaleMacrosToTarget ?? baseTarget;
+    const scaleRatio = finalKcal / baseTarget;
+    const macros = {
+      protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
+      carbs:   Math.round(calculated.macroSplit!.carbs   * scaleRatio),
+      fats:    Math.round(calculated.macroSplit!.fats    * scaleRatio),
+    };
+
+    const next: UserProfile = {
+      name: (overrides.name ?? name).toString().trim(),
       weight: w,
       height: h || 170,
       age: a || 25,
-      gender,
-      activityLevel,
-      goal,
+      gender: g,
+      activityLevel: al,
+      goal: gl,
       targetCalories: finalKcal,
-      macroSplit: {
-         protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
-         carbs: Math.round(calculated.macroSplit!.carbs * scaleRatio),
-         fats: Math.round(calculated.macroSplit!.fats * scaleRatio)
-      },
-      waterGoal: wg
+      macroSplit: macros,
+      waterGoal: parseInt(overrides.waterGoal !== undefined ? String(overrides.waterGoal) : waterGoal) || 8,
+      targetWeight: overrides.targetWeight !== undefined
+        ? (typeof overrides.targetWeight === 'number' ? overrides.targetWeight : parseFloat(String(overrides.targetWeight)) || undefined)
+        : (parseFloat(targetWeight) || undefined),
+      ...overrides,
     };
 
-    setIsSavingProfile(true);
-    try {
-      setProfile(newProfile);
-      await saveProfile(newProfile);
-      Alert.alert('Saved', 'Your profile and targets are updated.');
-    } finally {
-      setIsSavingProfile(false);
-    }
+    setProfile(next);
+    setTargetKcal(next.targetCalories.toString());
+    await saveProfile(next);
   };
+
+  // ── Weight logging ────────────────────────────────────────────────
 
   const handleLogTodayWeight = async () => {
     Keyboard.dismiss();
@@ -146,7 +175,7 @@ export default function ProfileScreen() {
     setIsLoggingWeight(true);
     try {
       await saveWeightEntry(w);
-      // Also update the live profile weight so the calorie calc reflects it.
+      // Sync the live weight so calorie targets stay accurate
       if (profile) {
         const updated: UserProfile = { ...profile, weight: w };
         await saveProfile(updated);
@@ -160,316 +189,572 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleLogout = async () => {
-    Alert.alert('Sign out', 'Sign out of your Nutrino account on this device?', [
-      { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Sign Out', 
-        style: 'destructive', 
-        onPress: async () => {
-          try {
-            await signOut(firebaseAuth);
-            await clearAllLocalData();
-            router.replace('/login');
-          } catch (e) {
-            Alert.alert('Sign-out failed', 'Something went wrong. Please try again.');
-          }
-        } 
-      },
-    ]);
-  };
+  // ── Computed values ───────────────────────────────────────────────
+
+  const wNum = parseFloat(weight) || 0;
+  const hNum = parseFloat(height) || 0;
+  const aNum = parseInt(age) || 0;
+
+  const initials = (() => {
+    const source = (profile?.name?.trim()) || (authEmail ? authEmail.split('@')[0] : '') || '';
+    const parts = source.replace(/[._\-+]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return 'NT';
+  })();
+
+  const displayName = profile?.name?.trim() || (authEmail
+    ? authEmail.split('@')[0].replace(/[._\-+]+/g, ' ').trim().split(/\s+/).map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' ')
+    : 'Champion');
+
+  // BMI
+  const bmiVal = wNum > 0 && hNum > 0 ? wNum / Math.pow(hNum / 100, 2) : 0;
+  const bmiCategory =
+    bmiVal === 0    ? '—'
+    : bmiVal < 18.5 ? 'Underweight'
+    : bmiVal < 25   ? 'Healthy'
+    : bmiVal < 30   ? 'Overweight'
+    :                 'Obese';
+  const bmiColor =
+    bmiCategory === 'Healthy'    ? '#10b981'
+    : bmiCategory === 'Underweight' ? '#3b82f6'
+    : bmiCategory === 'Overweight'  ? '#f59e0b'
+    : bmiCategory === 'Obese'       ? '#ef4444'
+    :                                  c.textMuted;
+
+  // Targets formula breakdown
+  const bmrVal = wNum > 0 && hNum > 0 && aNum > 0
+    ? Math.round(10 * wNum + 6.25 * hNum - 5 * aNum + (gender === 'male' ? 5 : -161))
+    : 0;
+  const tdeeVal = bmrVal > 0 ? Math.round(bmrVal * ACTIVITY_MULT[activityLevel]) : 0;
+  const goalOffsetVal = GOAL_OFFSET[goal];
+  const calculatedTarget = tdeeVal + goalOffsetVal;
+  const displayedTargetKcal = profile?.targetCalories ?? calculatedTarget;
+
+  // Macro percentages
+  const macros = profile?.macroSplit ?? { protein: 0, carbs: 0, fats: 0 };
+  const macroKcal = macros.protein * 4 + macros.carbs * 4 + macros.fats * 9;
+  const proteinPct = macroKcal > 0 ? Math.round((macros.protein * 4 / macroKcal) * 100) : 0;
+  const carbsPct   = macroKcal > 0 ? Math.round((macros.carbs   * 4 / macroKcal) * 100) : 0;
+  const fatsPct    = macroKcal > 0 ? Math.round((macros.fats    * 9 / macroKcal) * 100) : 0;
+
+  // Weight goal progress
+  const tgtWeight = parseFloat(targetWeight) || 0;
+  const weightDelta = profile && tgtWeight > 0 ? profile.weight - tgtWeight : 0;
+  const onTrack = profile && tgtWeight > 0
+    ? (goal === 'cutting' ? profile.weight > tgtWeight
+       : goal === 'bulking' ? profile.weight < tgtWeight
+       : Math.abs(profile.weight - tgtWeight) > 0.5)
+    : false;
+
+  // ── Edit modal config dispatcher ──────────────────────────────────
+
+  const closeEdit = () => setEditing(null);
+
+  // ── Render ────────────────────────────────────────────────────────
 
   return (
-    <LinearGradient colors={bgColors} style={styles.container}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
+    <LinearGradient colors={c.background} style={styles.container}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
-        
-        <EntranceView>
-          <View style={styles.headerBlock}>
-            <Text style={[styles.header, {color: textPrimary}]}>Profile</Text>
-            <Text style={[styles.subtext, {color: textSecondary}]}>Your stats and goals. We use these to set your daily targets.</Text>
-          </View>
-        </EntranceView>
 
-        <EntranceView delay={60}>
-        <View style={[styles.card, {backgroundColor: cardBg, borderColor}]}>
-          
-          <View style={styles.settingRow}>
-            <Text style={[styles.label, {color: textPrimary, fontSize: 15, marginBottom: 0}]}>Dark mode</Text>
-            <Switch
-              value={isDark}
-              onValueChange={toggleTheme}
-              trackColor={{ false: '#cbd5e1', true: palette.primary }}
-              thumbColor={'#fff'}
-            />
-          </View>
-          <View style={[styles.divider, {backgroundColor: borderColor}]} />
-
-          <View style={{marginBottom: 4}}>
-            <Text style={[styles.label, {color: textSecondary}]}>Theme</Text>
-            <Text style={{fontSize: 12, color: textSecondary, marginBottom: 12, marginTop: -4, fontWeight: '500'}}>
-              {palette.description}
-            </Text>
-            <View style={styles.themeRow}>
-              {PALETTE_LIST.map(id => {
-                const p = palettes[id];
-                const active = paletteId === id;
-                return (
-                  <PressableScale
-                    key={id}
-                    onPress={() => setPaletteId(id)}
-                    style={[
-                      styles.themeCard,
-                      { borderColor: active ? p.primary : borderColor, backgroundColor: active ? (isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc') : 'transparent' }
-                    ]}
-                  >
-                    <View style={styles.swatchRow}>
-                      {p.swatch.map((c, i) => (
-                        <View key={i} style={[styles.swatch, { backgroundColor: c, marginLeft: i === 0 ? 0 : -8, zIndex: 3 - i }]} />
-                      ))}
-                    </View>
-                    <Text style={[styles.themeName, { color: active ? p.primary : textPrimary }]} numberOfLines={1}>{p.name}</Text>
-                    {active && (
-                      <View style={[styles.themeActiveBadge, { backgroundColor: p.primary }]}>
-                        <FontAwesome5 name="check" size={8} color="#fff" />
-                      </View>
-                    )}
-                  </PressableScale>
-                );
-              })}
-            </View>
-          </View>
-          <View style={[styles.divider, {backgroundColor: borderColor}]} />
-
-          <View style={styles.inputRow}>
-             <View style={[styles.inputGroup, { flex: 1.5 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Name</Text>
-               <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} placeholder="e.g. John" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
-             </View>
-             <View style={[styles.inputGroup, { flex: 1 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Water goal</Text>
-               <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} keyboardType="numeric" placeholder="8" placeholderTextColor="#94a3b8" value={waterGoal} onChangeText={setWaterGoal} />
-             </View>
-          </View>
-
-          <View style={styles.inputRow}>
-             <View style={[styles.inputGroup, { flex: 1 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Weight (kg)</Text>
-               <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} keyboardType="numeric" placeholder="70" placeholderTextColor="#94a3b8" value={weight} onChangeText={setWeight} />
-             </View>
-             <View style={[styles.inputGroup, { flex: 1 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Height (cm)</Text>
-               <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} keyboardType="numeric" placeholder="175" placeholderTextColor="#94a3b8" value={height} onChangeText={setHeight} />
-             </View>
-             <View style={[styles.inputGroup, { flex: 0.8 }]}>
-               <Text style={[styles.label, {color: textSecondary}]}>Age</Text>
-               <TextInput style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]} keyboardType="numeric" placeholder="25" placeholderTextColor="#94a3b8" value={age} onChangeText={setAge} />
-             </View>
-          </View>
-
-          <Text style={[styles.label, {color: textSecondary}]}>Gender</Text>
-          <View style={styles.rowWrap}>
-            {['male', 'female'].map((g) => (
-              <TouchableOpacity key={g} style={[styles.choiceBtn, {backgroundColor: gender === g ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: gender === g ? '#3b82f6' : borderColor}]} onPress={() => setGender(g as Gender)}>
-                <Text style={[styles.choiceText, {color: gender === g ? '#3b82f6' : textSecondary, fontWeight: gender===g ? '900':'700'}]}>{g.toUpperCase()}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={[styles.label, {color: textSecondary}]}>Activity level</Text>
-          <View style={styles.rowWrap}>
-            {([
-              { key: 'sedentary',   label: 'Sedentary' },
-              { key: 'light',       label: 'Light' },
-              { key: 'moderate',    label: 'Moderate' },
-              { key: 'active',      label: 'Active' },
-              { key: 'very_active', label: 'Very Active' },
-            ] as { key: ActivityLevel; label: string }[]).map(({ key, label }) => (
-              <TouchableOpacity
-                key={key}
-                style={[styles.choiceBtn, {backgroundColor: activityLevel === key ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: activityLevel === key ? '#3b82f6' : borderColor}]}
-                onPress={() => setActivityLevel(key)}
+          {/* ── Identity header ──────────────────────────────────── */}
+          <EntranceView>
+            <View style={styles.identityRow}>
+              <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
+                <Text style={styles.avatarText}>{initials}</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <Text style={[styles.identityName, { color: c.textPrimary }]} numberOfLines={1}>{displayName}</Text>
+                <Text style={[styles.identityEmail, { color: c.textSecondary }]} numberOfLines={1}>{authEmail || '...'}</Text>
+                <View style={[styles.goalPill, { backgroundColor: palette.primary + '22' }]}>
+                  <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
+                </View>
+              </View>
+              <PressableScale
+                onPress={() => router.push('/account')}
+                style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}
               >
-                <Text style={[styles.choiceText, {color: activityLevel === key ? '#3b82f6' : textSecondary, fontWeight: activityLevel === key ? '900' : '700'}]}>{label.toUpperCase()}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={[styles.label, {color: textSecondary}]}>Goal</Text>
-          <View style={styles.rowWrap}>
-            {['cutting', 'maintenance', 'bulking'].map((g) => (
-              <TouchableOpacity key={g} style={[styles.choiceBtn, {backgroundColor: goal === g ? (isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe') : inputBg, borderColor: goal === g ? '#3b82f6' : borderColor}]} onPress={() => setGoal(g as GoalType)}>
-                <Text style={[styles.choiceText, {color: goal === g ? '#3b82f6' : textSecondary, fontWeight: goal===g ? '900':'700'}]}>{g.toUpperCase()}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <TouchableOpacity onPress={autoGenerateMath} style={{marginTop: 5, marginBottom: 20}}>
-             <Text style={styles.generateLinkText}>⚡ Calculate from my stats</Text>
-          </TouchableOpacity>
-
-          <View style={[styles.inputGroup, { marginBottom: 0 }]}>
-            <Text style={[styles.label, {color: textSecondary}]}>Daily calorie target</Text>
-            <TextInput style={[styles.inputLarge, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: '#3b82f6', color: '#3b82f6'}]} keyboardType="numeric" placeholder="2000" placeholderTextColor="#93c5fd" value={targetKcal} onChangeText={setTargetKcal} />
-            <Text style={styles.overrideNote}>Edit this to override the calculated target.</Text>
-          </View>
-
-        </View>
-        </EntranceView>
-
-        <EntranceView delay={120}>
-        <PressableScale onPress={saveConfiguration} disabled={isSavingProfile} style={{marginBottom: 25}}>
-          <LinearGradient colors={[palette.primary, palette.primaryDark]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.deployBtn}>
-            {isSavingProfile
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <Text style={styles.deployBtnText}>Save profile</Text>}
-          </LinearGradient>
-        </PressableScale>
-
-        {profile && (
-          <View style={[styles.resultCard, {backgroundColor: cardBg, borderColor}]}>
-            <View style={styles.resultHeader}>
-              <FontAwesome5 name="check-circle" size={20} color="#10b981" style={{marginRight: 10}}/>
-              <Text style={[styles.resultTitle, {color: textPrimary}]}>Your daily macro split</Text>
+                <Ionicons name="settings-outline" size={20} color={c.textPrimary} />
+              </PressableScale>
             </View>
-            <View style={styles.macroSplitRow}>
-              <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <AnimatedNumber value={profile.macroSplit.protein} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
-                <Text style={[styles.splitTag, {color: textSecondary}]}>Protein</Text>
-              </View>
-              <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <AnimatedNumber value={profile.macroSplit.carbs} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
-                <Text style={[styles.splitTag, {color: textSecondary}]}>Carbs</Text>
-              </View>
-              <View style={[styles.splitBox, {backgroundColor: inputBg, borderColor}]}>
-                <AnimatedNumber value={profile.macroSplit.fats} formatter={(n) => `${Math.round(n)}g`} style={[styles.splitNum, {color: textPrimary}]} />
-                <Text style={[styles.splitTag, {color: textSecondary}]}>Fats</Text>
-              </View>
-            </View>
-          </View>
-        )}
-        </EntranceView>
+          </EntranceView>
 
-        <EntranceView delay={180}>
-        {/* Weight tracking — separate from the static profile fields so users
-            can quickly log today's weight without re-saving the whole profile. */}
-        <View style={[styles.card, {backgroundColor: cardBg, borderColor, marginTop: 0}]}>
-          <Text style={[styles.cardTitle, {color: textPrimary}]}>Weight tracking</Text>
-          <Text style={[styles.cardSubtitle, {color: textSecondary}]}>Log today's weight to see your trend over time.</Text>
+          {/* ── Targets hero ──────────────────────────────────────── */}
+          <EntranceView delay={60}>
+            <LinearGradient
+              colors={palette.heroGradient}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={styles.targetsCard}
+            >
+              <Text style={styles.targetsLabel}>DAILY TARGET</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                <Text style={styles.targetsValue}>{displayedTargetKcal.toLocaleString()}</Text>
+                <Text style={styles.targetsUnit}> kcal</Text>
+              </View>
+              <View style={styles.macroPctRow}>
+                <View style={styles.macroPctCol}>
+                  <Text style={styles.macroPctVal}>{macros.protein}g</Text>
+                  <Text style={styles.macroPctLabel}>{proteinPct}% protein</Text>
+                </View>
+                <View style={styles.macroPctSep} />
+                <View style={styles.macroPctCol}>
+                  <Text style={styles.macroPctVal}>{macros.carbs}g</Text>
+                  <Text style={styles.macroPctLabel}>{carbsPct}% carbs</Text>
+                </View>
+                <View style={styles.macroPctSep} />
+                <View style={styles.macroPctCol}>
+                  <Text style={styles.macroPctVal}>{macros.fats}g</Text>
+                  <Text style={styles.macroPctLabel}>{fatsPct}% fat</Text>
+                </View>
+              </View>
 
-          <View style={[styles.inputRow, {marginTop: 16, alignItems: 'flex-end'}]}>
-            <View style={[styles.inputGroup, { flex: 1, marginBottom: 0 }]}>
-              <Text style={[styles.label, {color: textSecondary}]}>Today (kg)</Text>
-              <TextInput
-                style={[styles.input, {backgroundColor: inputBg, borderColor, color: textPrimary}]}
-                keyboardType="numeric"
-                placeholder={profile?.weight ? profile.weight.toString() : '70'}
-                placeholderTextColor="#94a3b8"
-                value={todayWeightInput}
-                onChangeText={setTodayWeightInput}
-              />
-            </View>
-            <PressableScale onPress={handleLogTodayWeight} disabled={isLoggingWeight} style={[styles.weightLogBtn, {backgroundColor: palette.primary}]}>
-              {isLoggingWeight
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Text style={styles.weightLogBtnText}>Log</Text>}
-            </PressableScale>
-          </View>
+              <PressableScale onPress={() => setShowFormula(s => !s)} style={styles.formulaToggle}>
+                <Text style={styles.formulaToggleText}>
+                  {showFormula ? 'Hide' : 'Show'} how this is calculated
+                </Text>
+                <Ionicons name={showFormula ? 'chevron-up' : 'chevron-down'} size={14} color="#fff" style={{ marginLeft: 4 }} />
+              </PressableScale>
 
-          {weightHistory.length > 0 && (() => {
-            const recent = weightHistory.slice(-30);
-            const minW = Math.min(...recent.map(e => e.weight));
-            const maxW = Math.max(...recent.map(e => e.weight));
-            const range = Math.max(0.5, maxW - minW);
-            const first = recent[0].weight;
-            const last = recent[recent.length - 1].weight;
-            const delta = last - first;
-            return (
-              <View style={{marginTop: 22}}>
-                <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12}}>
-                  <Text style={[styles.label, {color: textSecondary, marginBottom: 0}]}>Last {recent.length} entries</Text>
-                  <Text style={{color: textSecondary, fontSize: 12, fontWeight: '700'}}>
-                    {minW.toFixed(1)} – {maxW.toFixed(1)} kg • {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg
+              {showFormula && (
+                <View style={styles.formulaBox}>
+                  <FormulaRow label="BMR (Mifflin-St Jeor)" value={`${bmrVal} kcal`} />
+                  <FormulaRow label={`Activity × ${ACTIVITY_MULT[activityLevel]}`} value={`= ${tdeeVal} kcal TDEE`} />
+                  <FormulaRow
+                    label={`Goal · ${GOAL_LABELS[goal]}`}
+                    value={`${goalOffsetVal >= 0 ? '+' : ''}${goalOffsetVal} kcal`}
+                  />
+                  <View style={styles.formulaTotalRow}>
+                    <Text style={styles.formulaTotalLabel}>Target</Text>
+                    <Text style={styles.formulaTotalValue}>{calculatedTarget} kcal</Text>
+                  </View>
+                  {profile?.targetCalories !== undefined && profile.targetCalories !== calculatedTarget && (
+                    <Text style={styles.formulaOverride}>
+                      Manually overridden to {profile.targetCalories} kcal.
+                    </Text>
+                  )}
+                </View>
+              )}
+            </LinearGradient>
+          </EntranceView>
+
+          {/* ── YOU section ──────────────────────────────────────── */}
+          <Section label="YOU" color={c.textSecondary}>
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <StatRow label="Name"   value={name || 'Add your name'}     onPress={() => setEditing('name')}   c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Weight" value={`${wNum || 0} kg`}            onPress={() => setEditing('weight')} c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Height" value={`${hNum || 0} cm`}            onPress={() => setEditing('height')} c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Age"    value={`${aNum || 0} yrs`}           onPress={() => setEditing('age')}    c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Gender" value={gender === 'male' ? 'Male' : 'Female'} onPress={() => setEditing('gender')} c={c} />
+              <Divider color={c.border} />
+              <View style={styles.row}>
+                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>BMI</Text>
+                <View style={[styles.bmiPill, { backgroundColor: bmiColor + '22' }]}>
+                  <Text style={[styles.bmiText, { color: bmiColor }]}>
+                    {bmiVal > 0 ? `${bmiVal.toFixed(1)} · ${bmiCategory}` : '—'}
                   </Text>
                 </View>
-                <View style={styles.weightChart}>
-                  {recent.map((entry, i) => {
-                    const h = 4 + Math.round(((entry.weight - minW) / range) * 56);
+              </View>
+            </View>
+          </Section>
+
+          {/* ── GOAL section ─────────────────────────────────────── */}
+          <Section label="GOAL" color={c.textSecondary}>
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <StatRow label="Goal"           value={GOAL_LABELS[goal]}            onPress={() => setEditing('goal')}        c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Activity level" value={ACTIVITY_LABELS[activityLevel]} onPress={() => setEditing('activity')}  c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Target weight"  value={tgtWeight > 0 ? `${tgtWeight} kg` : 'Not set'} onPress={() => setEditing('targetWeight')} c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Daily kcal"     value={`${displayedTargetKcal} kcal`} onPress={() => setEditing('targetKcal')}  c={c} />
+            </View>
+          </Section>
+
+          {/* ── SETTINGS section (theme + dark mode + water) ──── */}
+          <Section label="SETTINGS" color={c.textSecondary}>
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <View style={styles.row}>
+                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>Dark mode</Text>
+                <Switch
+                  value={isDark}
+                  onValueChange={toggleTheme}
+                  trackColor={{ false: '#cbd5e1', true: palette.primary }}
+                  thumbColor={'#fff'}
+                />
+              </View>
+              <Divider color={c.border} />
+
+              <View style={styles.themeBlock}>
+                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>Theme</Text>
+                <Text style={[styles.themeDescription, { color: c.textMuted }]}>{palette.description}</Text>
+                <View style={styles.themeRow}>
+                  {PALETTE_LIST.map(id => {
+                    const p = palettes[id];
+                    const active = paletteId === id;
                     return (
-                      <View key={entry.date} style={[styles.weightBar, { height: h, backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc' }]} />
+                      <PressableScale
+                        key={id}
+                        onPress={() => setPaletteId(id)}
+                        style={[
+                          styles.themeCard,
+                          {
+                            borderColor: active ? p.primary : c.border,
+                            backgroundColor: active
+                              ? (isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc')
+                              : 'transparent',
+                          },
+                        ]}
+                      >
+                        <View style={styles.swatchRow}>
+                          {p.swatch.map((color, i) => (
+                            <View key={i} style={[styles.swatch, { backgroundColor: color, marginLeft: i === 0 ? 0 : -8, zIndex: 3 - i }]} />
+                          ))}
+                        </View>
+                        <Text style={[styles.themeName, { color: active ? p.primary : c.textPrimary }]} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        {active && (
+                          <View style={[styles.themeActiveBadge, { backgroundColor: p.primary }]}>
+                            <FontAwesome5 name="check" size={8} color="#fff" />
+                          </View>
+                        )}
+                      </PressableScale>
                     );
                   })}
                 </View>
               </View>
-            );
-          })()}
-        </View>
-        </EntranceView>
 
-        <PressableScale onPress={handleLogout} style={styles.logoutBtn}>
-          <Text style={styles.logoutText}>Sign out</Text>
-        </PressableScale>
+              <Divider color={c.border} />
+              <StatRow label="Water goal" value={`${waterGoal} glasses`} onPress={() => setEditing('waterGoal')} c={c} />
+            </View>
+          </Section>
 
-        <View style={{height: 60}}/>
-      </ScrollView>
+          {/* ── Weight tracking ─────────────────────────────────── */}
+          <Section label="WEIGHT TRACKING" color={c.textSecondary}>
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 18 }]}>
+              <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Today's weight</Text>
+              <Text style={[styles.cardSubtitle, { color: c.textSecondary }]}>
+                {tgtWeight > 0
+                  ? `Target: ${tgtWeight} kg · ${weightDelta > 0 ? '+' : ''}${weightDelta.toFixed(1)} kg from goal`
+                  : 'Log today to see your trend over time.'}
+              </Text>
+
+              <View style={styles.weightInputRow}>
+                <View style={[styles.weightInputWrap, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                  <TextInput
+                    style={[styles.weightInput, { color: c.textPrimary }]}
+                    keyboardType="numeric"
+                    placeholder={profile?.weight ? profile.weight.toString() : '70'}
+                    placeholderTextColor={c.textMuted}
+                    value={todayWeightInput}
+                    onChangeText={setTodayWeightInput}
+                  />
+                  <Text style={[styles.weightInputSuffix, { color: c.textSecondary }]}>kg</Text>
+                </View>
+                <PressableScale
+                  onPress={handleLogTodayWeight}
+                  disabled={isLoggingWeight}
+                  style={[styles.weightLogBtn, { backgroundColor: palette.primary }]}
+                >
+                  {isLoggingWeight
+                    ? <ActivityIndicator size="small" color="#fff" />
+                    : <Text style={styles.weightLogBtnText}>Log</Text>}
+                </PressableScale>
+              </View>
+
+              {weightHistory.length > 0 && (() => {
+                const recent = weightHistory.slice(-30);
+                const minW = Math.min(...recent.map(e => e.weight), tgtWeight > 0 ? tgtWeight : Infinity);
+                const maxW = Math.max(...recent.map(e => e.weight), tgtWeight > 0 ? tgtWeight : -Infinity);
+                const range = Math.max(0.5, maxW - minW);
+                const first = recent[0].weight;
+                const last = recent[recent.length - 1].weight;
+                const delta = last - first;
+                const targetLineY = tgtWeight > 0
+                  ? 4 + Math.round(((tgtWeight - minW) / range) * 56)
+                  : null;
+                return (
+                  <View style={{ marginTop: 18 }}>
+                    <View style={styles.weightChartHeader}>
+                      <Text style={[styles.rowLabel, { color: c.textSecondary, marginBottom: 0 }]}>Last {recent.length} entries</Text>
+                      <Text style={{ color: c.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                        {minW.toFixed(1)} – {maxW.toFixed(1)} kg · {delta > 0 ? '+' : ''}{delta.toFixed(1)} kg
+                      </Text>
+                    </View>
+                    <View style={styles.weightChart}>
+                      {/* Target line — drawn behind bars */}
+                      {targetLineY !== null && (
+                        <View
+                          style={[
+                            styles.weightTargetLine,
+                            { backgroundColor: palette.primary + 'aa', bottom: targetLineY + 4 },
+                          ]}
+                        />
+                      )}
+                      {recent.map((entry, i) => {
+                        const h = 4 + Math.round(((entry.weight - minW) / range) * 56);
+                        return (
+                          <View
+                            key={entry.date}
+                            style={[
+                              styles.weightBar,
+                              {
+                                height: h,
+                                backgroundColor: i === recent.length - 1 ? palette.primary : palette.primaryLight + 'cc',
+                              },
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })()}
+            </View>
+          </Section>
+
+          <View style={{ height: 80 }} />
+        </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* ── Edit modals ──────────────────────────────────────────── */}
+      <EditStatModal
+        visible={editing === 'name'}
+        title="Display name"
+        subtitle="Used in your dashboard greeting."
+        mode="numeric"
+        initial={name}
+        placeholder="e.g. Linesh"
+        onSave={async (v) => { setName(v); closeEdit(); await persistProfile({ name: v }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'weight'}
+        title="Weight"
+        mode="numeric"
+        initial={weight}
+        placeholder="70"
+        suffix="kg"
+        onSave={async (v) => { setWeight(v); closeEdit(); await persistProfile({ weight: parseFloat(v) || 0 }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'height'}
+        title="Height"
+        mode="numeric"
+        initial={height}
+        placeholder="170"
+        suffix="cm"
+        onSave={async (v) => { setHeight(v); closeEdit(); await persistProfile({ height: parseFloat(v) || 0 }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'age'}
+        title="Age"
+        mode="numeric"
+        initial={age}
+        placeholder="25"
+        suffix="years"
+        onSave={async (v) => { setAge(v); closeEdit(); await persistProfile({ age: parseInt(v) || 0 }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'gender'}
+        title="Gender"
+        mode="picker"
+        options={GENDER_OPTIONS}
+        selected={gender}
+        onSelect={async (v) => { setGender(v as Gender); closeEdit(); await persistProfile({ gender: v as Gender }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'goal'}
+        title="Goal"
+        subtitle="Adjusts your daily calorie target."
+        mode="picker"
+        options={GOAL_OPTIONS}
+        selected={goal}
+        onSelect={async (v) => { setGoal(v as GoalType); closeEdit(); await persistProfile({ goal: v as GoalType }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'activity'}
+        title="Activity level"
+        mode="picker"
+        options={ACTIVITY_OPTIONS}
+        selected={activityLevel}
+        onSelect={async (v) => { setActivityLevel(v as ActivityLevel); closeEdit(); await persistProfile({ activityLevel: v as ActivityLevel }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'targetKcal'}
+        title="Daily calorie target"
+        subtitle="Override the calculated target. Macros rescale to match."
+        mode="numeric"
+        initial={targetKcal || displayedTargetKcal.toString()}
+        placeholder="2000"
+        suffix="kcal"
+        onSave={async (v) => {
+          const k = parseInt(v);
+          setTargetKcal(v);
+          closeEdit();
+          if (!isNaN(k) && k > 0) {
+            await persistProfile({}, { scaleMacrosToTarget: k });
+          }
+        }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'targetWeight'}
+        title="Target weight"
+        subtitle="Shown as a line on the weight chart."
+        mode="numeric"
+        initial={targetWeight}
+        placeholder="65"
+        suffix="kg"
+        onSave={async (v) => {
+          setTargetWeight(v);
+          closeEdit();
+          await persistProfile({ targetWeight: parseFloat(v) || undefined });
+        }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
+      <EditStatModal
+        visible={editing === 'waterGoal'}
+        title="Water goal"
+        subtitle="Glasses per day (250 ml each)."
+        mode="numeric"
+        initial={waterGoal}
+        placeholder="8"
+        suffix="glasses"
+        onSave={async (v) => { setWaterGoal(v); closeEdit(); await persistProfile({ waterGoal: parseInt(v) || 8 }); }}
+        onCancel={closeEdit}
+        colors={modalColors}
+      />
     </LinearGradient>
   );
 }
 
+// ── Helper components ─────────────────────────────────────────────────
+
+const Section: React.FC<{ label: string; color: string; children: React.ReactNode }> = ({ label, color, children }) => (
+  <View style={{ marginBottom: 22 }}>
+    <Text style={[styles.sectionLabel, { color }]}>{label}</Text>
+    {children}
+  </View>
+);
+
+const StatRow: React.FC<{
+  label: string; value: string; onPress: () => void;
+  c: { textPrimary: string; textSecondary: string; textMuted: string };
+}> = ({ label, value, onPress, c }) => (
+  <PressableScale onPress={onPress} style={styles.row}>
+    <Text style={[styles.rowLabel, { color: c.textSecondary }]}>{label}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Text style={[styles.rowValue, { color: c.textPrimary }]} numberOfLines={1}>{value}</Text>
+      <Ionicons name="chevron-forward" size={16} color={c.textMuted} style={{ marginLeft: 6 }} />
+    </View>
+  </PressableScale>
+);
+
+const Divider: React.FC<{ color: string }> = ({ color }) => (
+  <View style={{ height: StyleSheet.hairlineWidth, marginHorizontal: 14, backgroundColor: color }} />
+);
+
+const FormulaRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <View style={styles.formulaRow}>
+    <Text style={styles.formulaLabel}>{label}</Text>
+    <Text style={styles.formulaValue}>{value}</Text>
+  </View>
+);
+
+// ── Styles ────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20 },
-  headerBlock: { marginBottom: 25, marginTop: 15 },
-  header: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
-  subtext: { fontSize: 15, marginTop: 8, lineHeight: 22, fontWeight: '500' },
-  
-  card: { borderRadius: 24, padding: 25, marginBottom: 25, borderWidth: 1 },
-  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  divider: { height: 1, marginVertical: 20 },
-  
-  inputRow: { flexDirection: 'row', gap: 15 },
-  inputGroup: { marginBottom: 20 },
-  label: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', marginBottom: 8, letterSpacing: 1 },
-  input: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, fontSize: 16, fontWeight: '600' },
-  inputLarge: { borderWidth: 2, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 20, fontSize: 24, fontWeight: '900', textAlign: 'center' },
-  overrideNote: { fontSize: 12, color: '#3b82f6', marginTop: 8, fontWeight: '600', textAlign: 'center' },
-  generateLinkText: { color: '#3b82f6', fontWeight: '800', fontSize: 14 },
-  
-  rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 },
-  choiceBtn: { paddingVertical: 12, paddingHorizontal: 18, borderRadius: 20, borderWidth: 1 },
-  choiceText: { fontSize: 14 },
-  
-  deployBtn: { paddingVertical: 18, borderRadius: 16, alignItems: 'center', shadowColor: '#3b82f6', shadowOffset: { width:0, height:6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 5 },
-  deployBtnText: { color: '#fff', fontSize: 16, fontWeight: '900', letterSpacing: 1.5 },
-  
-  resultCard: { borderRadius: 24, padding: 25, borderWidth: 1 },
-  resultHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
-  resultTitle: { fontSize: 20, fontWeight: '900', letterSpacing: 0.5 },
-  macroSplitRow: { flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
-  splitBox: { flex: 1, paddingVertical: 18, alignItems: 'center', borderRadius: 16, borderWidth: 1 },
-  splitNum: { fontSize: 22, fontWeight: '900' },
-  splitTag: { fontSize: 12, fontWeight: '800', marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  logoutBtn: { marginVertical: 30, paddingVertical: 15, alignItems: 'center', borderWidth: 1, borderColor: '#ef4444', borderRadius: 12 },
-  logoutText: { color: '#ef4444', fontWeight: '800', fontSize: 15 },
 
-  cardTitle: { fontSize: 18, fontWeight: '900', marginBottom: 4, letterSpacing: -0.3 },
-  cardSubtitle: { fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  // Identity
+  identityRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+  avatar: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { color: '#fff', fontSize: 20, fontWeight: '900', letterSpacing: 0.5 },
+  identityName: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  identityEmail: { fontSize: 12, fontWeight: '500', marginTop: 2 },
+  goalPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, marginTop: 6 },
+  goalPillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+  cogBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexDirection: 'row' },
 
-  weightLogBtn: { paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginLeft: 12 },
+  // Targets card
+  targetsCard: {
+    borderRadius: 24, padding: 22, marginBottom: 22,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.25, shadowRadius: 20, elevation: 10,
+  },
+  targetsLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 },
+  targetsValue: { color: '#fff', fontSize: 44, fontWeight: '900', letterSpacing: -2 },
+  targetsUnit: { color: 'rgba(255,255,255,0.7)', fontSize: 16, fontWeight: '700', marginLeft: 4 },
+  macroPctRow: { flexDirection: 'row', marginTop: 16, paddingVertical: 12, paddingHorizontal: 8, backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 12 },
+  macroPctCol: { flex: 1, alignItems: 'center' },
+  macroPctSep: { width: 1, backgroundColor: 'rgba(255,255,255,0.18)' },
+  macroPctVal: { color: '#fff', fontSize: 17, fontWeight: '900' },
+  macroPctLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 10, fontWeight: '700', marginTop: 2, letterSpacing: 0.3 },
+
+  formulaToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  formulaToggleText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
+  formulaBox: { backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 12, padding: 14, marginTop: 12 },
+  formulaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+  formulaLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '600', flex: 1 },
+  formulaValue: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  formulaTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, marginTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)' },
+  formulaTotalLabel: { color: '#fff', fontSize: 13, fontWeight: '900', letterSpacing: 0.3 },
+  formulaTotalValue: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  formulaOverride: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontStyle: 'italic', marginTop: 6, textAlign: 'center' },
+
+  // Sections
+  sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginLeft: 4 },
+  card: { borderRadius: 18, paddingVertical: 4, borderWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
+  rowLabel: { fontSize: 13, fontWeight: '600' },
+  rowValue: { fontSize: 14, fontWeight: '700' },
+
+  bmiPill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
+  bmiText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3 },
+
+  // Theme picker block (inside SETTINGS card)
+  themeBlock: { paddingHorizontal: 16, paddingVertical: 14 },
+  themeDescription: { fontSize: 11, fontWeight: '500', marginTop: 2, marginBottom: 12 },
+  themeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  themeCard: { flexBasis: '48%', flexGrow: 1, borderRadius: 12, padding: 10, borderWidth: 1.5, position: 'relative' },
+  swatchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+  themeName: { fontSize: 12, fontWeight: '800' },
+  themeActiveBadge: { position: 'absolute', top: 6, right: 6, width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+
+  // Weight tracking
+  cardTitle: { fontSize: 16, fontWeight: '900', marginBottom: 4, letterSpacing: -0.2 },
+  cardSubtitle: { fontSize: 12, fontWeight: '500', lineHeight: 18 },
+  weightInputRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
+  weightInputWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14 },
+  weightInput: { flex: 1, paddingVertical: 12, fontSize: 16, fontWeight: '700' },
+  weightInputSuffix: { fontSize: 13, fontWeight: '700', marginLeft: 8 },
+  weightLogBtn: { paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, marginLeft: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 64 },
   weightLogBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-
-  weightChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: 64, gap: 3, paddingVertical: 4 },
+  weightChartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 },
+  weightChart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: 64, gap: 3, paddingVertical: 4, position: 'relative' },
   weightBar: { width: 6, borderRadius: 3, flex: 1, maxWidth: 8 },
-
-  // Theme picker
-  themeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  themeCard: { flexBasis: '48%', flexGrow: 1, borderRadius: 14, padding: 12, borderWidth: 1.5, position: 'relative' },
-  swatchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
-  themeName: { fontSize: 13, fontWeight: '800' },
-  themeActiveBadge: { position: 'absolute', top: 8, right: 8, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  weightTargetLine: { position: 'absolute', left: 0, right: 0, height: 1.5, borderRadius: 1 },
 });

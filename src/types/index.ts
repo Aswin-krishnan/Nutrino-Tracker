@@ -17,6 +17,8 @@ export interface UserProfile {
     fats: number; // in grams
   };
   waterGoal?: number; // target glasses
+  /** Optional weight goal (kg) used by the Profile weight chart's target line. */
+  targetWeight?: number;
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
