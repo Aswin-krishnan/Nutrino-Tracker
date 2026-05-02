@@ -9,7 +9,10 @@ import {
   getRecentTemplateIds,
   pushRecentTemplateId,
   clearRecentTemplateIds,
+  getMealTemplates,
+  deleteMealTemplate,
 } from '../../src/utils/storage';
+import { MealTemplate } from '../../src/types';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
 import { LOCAL_FOOD_DB, searchFoods } from '../../src/utils/foodDatabase';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
@@ -65,6 +68,8 @@ export default function AddFoodScreen() {
   // Custom templates + recents
   const [customFoods, setCustomFoods] = useState<CustomFoodTemplate[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [mealTemplates, setMealTemplates] = useState<MealTemplate[]>([]);
+  const [mtLogging, setMtLogging] = useState<string | null>(null);
 
   const allFoods = useMemo(() => [...LOCAL_FOOD_DB, ...customFoods], [customFoods]);
 
@@ -117,9 +122,47 @@ export default function AddFoodScreen() {
     (async () => {
       setCustomFoods(await getCustomFoodTemplates());
       setRecentIds(await getRecentTemplateIds());
+      setMealTemplates(await getMealTemplates());
       setMealType(guessMealType());
     })();
   }, []));
+
+  /** Re-log a meal template — clones every food item into today's log
+   *  with the current meal slot. */
+  const handleLogMealTemplate = async (tpl: MealTemplate) => {
+    if (mtLogging) return;
+    setMtLogging(tpl.id);
+    try {
+      const m = guessMealType();
+      for (const item of tpl.items) {
+        const clone: FoodItem = {
+          ...item,
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          mealType: m,
+          loggedAt: new Date().toISOString(),
+        };
+        await addFoodToLog(logDate, clone);
+      }
+      showToast(`Added ${tpl.name}`);
+    } catch {
+      showToast("Couldn't add", 'error');
+    } finally {
+      setMtLogging(null);
+    }
+  };
+
+  const handleDeleteMealTemplate = (tpl: MealTemplate) => {
+    Alert.alert('Delete template?', `Remove "${tpl.name}"? Logged meals aren't affected.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          await deleteMealTemplate(tpl.id);
+          setMealTemplates(await getMealTemplates());
+          showToast('Deleted');
+        }
+      }
+    ]);
+  };
 
   // Theme — driven by active palette
   const c = palette[theme];
@@ -359,6 +402,35 @@ export default function AddFoodScreen() {
                       );
                     })}
                   </ScrollView>
+
+                  {/* Meal templates — only when there's no active query/filter */}
+                  {searchQuery.length === 0 && searchFilter === 'all' && mealTemplates.length > 0 && (
+                    <View style={{ marginTop: 5 }}>
+                      <Text style={[styles.recentHeader, {color: textSecondary}]}>SAVED MEALS</Text>
+                      {mealTemplates.map(tpl => {
+                        const totalKcal = tpl.items.reduce((a, i) => a + i.calories, 0);
+                        return (
+                          <View key={tpl.id} style={[styles.resultItem, {borderColor, flexDirection: 'row', alignItems: 'center'}]}>
+                            <TouchableOpacity style={{flex: 1}} onPress={() => handleLogMealTemplate(tpl)} disabled={!!mtLogging}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+                                <Ionicons name="bookmark" size={12} color={palette.primary} style={{ marginRight: 6 }} />
+                                <Text style={[styles.resultName, {color: textPrimary, marginBottom: 0}]} numberOfLines={1}>{tpl.name}</Text>
+                              </View>
+                              <Text style={[styles.resultSub, {color: textSecondary}]}>{tpl.items.length} item{tpl.items.length > 1 ? 's' : ''} · {totalKcal} kcal total</Text>
+                            </TouchableOpacity>
+                            {mtLogging === tpl.id ? (
+                              <ActivityIndicator size="small" color={palette.primary} style={{ marginRight: 8 }} />
+                            ) : (
+                              <TouchableOpacity onPress={() => handleDeleteMealTemplate(tpl)} style={styles.iconBtn}>
+                                <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        );
+                      })}
+                      <View style={{ height: 8 }} />
+                    </View>
+                  )}
 
                   {searchQuery.length === 0 && recentFoods.length > 0 && searchFilter === 'all' && (
                     <View style={{marginTop: 5}}>

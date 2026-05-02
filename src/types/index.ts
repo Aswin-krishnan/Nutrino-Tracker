@@ -26,6 +26,13 @@ export interface UserProfile {
    *  override field on Profile. Cleared whenever target weight or target
    *  date changes so the smart auto-calc takes priority again. */
   manualKcalOverride?: boolean;
+  /** Volume of one water glass in ml (default 250). */
+  glassSizeMl?: number;
+  /** Active macro split preset. `auto` keeps the per-kg formula. */
+  macroPreset?: 'auto' | 'balanced' | 'keto' | 'highProtein' | 'mediterranean' | 'custom';
+  /** When `macroPreset === 'custom'`, the user-entered split percentages.
+   *  Must sum to ~100. */
+  customMacroSplitPct?: { protein: number; carbs: number; fats: number };
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -51,6 +58,24 @@ export interface DailyLog {
   totalCarbs: number;
   totalFats: number;
   waterIntake?: number; // in glasses (e.g. 250ml)
+  /** When true, this day still counts as a streak day even if calories
+   *  fall outside ±15% of target. Lets users take a planned cheat day
+   *  without losing their hard-earned streak. */
+  cheatDay?: boolean;
+}
+
+/**
+ * A saved combination of foods the user can re-log with one tap.
+ * Examples: "My usual breakfast", "Post-workout shake", "Restaurant lunch".
+ */
+export interface MealTemplate {
+  id: string;
+  name: string;
+  /** The food entries that get cloned into the day's log when this
+   *  template is re-logged. Each carries its own macros + quantity. */
+  items: Omit<FoodItem, 'id' | 'mealType' | 'loggedAt'>[];
+  /** ISO timestamp of last creation/edit. */
+  updatedAt: string;
 }
 
 export interface CustomFoodTemplate {

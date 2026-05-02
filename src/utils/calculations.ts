@@ -1,5 +1,23 @@
 import { Gender, ActivityLevel, GoalType, UserProfile } from '../types';
 
+/** Macro split presets (kcal-percentage targets). `auto` uses the
+ *  per-kg formula in `calculateProfileTargets`. */
+export const MACRO_PRESETS: Record<'balanced' | 'keto' | 'highProtein' | 'mediterranean', { protein: number; carbs: number; fats: number }> = {
+  balanced:      { protein: 30, carbs: 40, fats: 30 },
+  keto:          { protein: 25, carbs: 5,  fats: 70 },
+  highProtein:   { protein: 40, carbs: 40, fats: 20 },
+  mediterranean: { protein: 20, carbs: 50, fats: 30 },
+};
+
+/** Convert macro percentages + kcal target into grams (4/4/9 kcal/g). */
+export function macrosFromPercents(targetKcal: number, pct: { protein: number; carbs: number; fats: number }) {
+  return {
+    protein: Math.round((targetKcal * (pct.protein / 100)) / 4),
+    carbs:   Math.round((targetKcal * (pct.carbs   / 100)) / 4),
+    fats:    Math.round((targetKcal * (pct.fats    / 100)) / 9),
+  };
+}
+
 const ActivityMultipliers: Record<ActivityLevel, number> = {
   sedentary: 1.2,
   light: 1.375,

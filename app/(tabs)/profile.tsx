@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { calculateProfileTargets } from '../../src/utils/calculations';
+import { calculateProfileTargets, MACRO_PRESETS, macrosFromPercents } from '../../src/utils/calculations';
 import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState } from '../../src/utils/storage';
 import { WeightEntry, UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
 import { palettes, PALETTE_LIST } from '../../src/theme/tokens';
@@ -66,6 +66,7 @@ type EditField =
   | 'weight' | 'height' | 'age' | 'gender'
   | 'goal' | 'activity' | 'targetKcal'
   | 'waterGoal' | 'targetWeight' | 'targetDate'
+  | 'glassSize' | 'macroPreset'
   | null;
 
 const formatDate = (iso?: string) => {
@@ -94,6 +95,8 @@ export default function ProfileScreen() {
   const [targetKcal, setTargetKcal] = useState('');
   const [targetWeight, setTargetWeight] = useState('');
   const [targetDate, setTargetDate] = useState(''); // ISO date
+  const [glassSizeMl, setGlassSizeMl] = useState('250');
+  const [macroPreset, setMacroPreset] = useState<'auto' | 'balanced' | 'keto' | 'highProtein' | 'mediterranean'>('auto');
 
   // Weight tracking
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>([]);
@@ -128,6 +131,8 @@ export default function ProfileScreen() {
       if (data.targetCalories !== undefined) setTargetKcal(data.targetCalories.toString());
       if (data.targetWeight !== undefined) setTargetWeight(data.targetWeight.toString());
       if (data.targetDate !== undefined) setTargetDate(data.targetDate);
+      if (data.glassSizeMl !== undefined) setGlassSizeMl(data.glassSizeMl.toString());
+      if (data.macroPreset !== undefined && data.macroPreset !== 'custom') setMacroPreset(data.macroPreset);
     }
   };
 
@@ -294,12 +299,19 @@ export default function ProfileScreen() {
       finalKcal = baseTarget;
     }
 
-    const scaleRatio = finalKcal / baseTarget;
-    const macros = {
-      protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
-      carbs:   Math.round(calculated.macroSplit!.carbs   * scaleRatio),
-      fats:    Math.round(calculated.macroSplit!.fats    * scaleRatio),
-    };
+    // Macros — preset takes precedence over the per-kg auto formula.
+    const preset = (overrides.macroPreset ?? macroPreset) as 'auto' | 'balanced' | 'keto' | 'highProtein' | 'mediterranean';
+    let macros: { protein: number; carbs: number; fats: number };
+    if (preset && preset !== 'auto' && (preset in MACRO_PRESETS)) {
+      macros = macrosFromPercents(finalKcal, MACRO_PRESETS[preset as keyof typeof MACRO_PRESETS]);
+    } else {
+      const scaleRatio = finalKcal / baseTarget;
+      macros = {
+        protein: Math.round(calculated.macroSplit!.protein * scaleRatio),
+        carbs:   Math.round(calculated.macroSplit!.carbs   * scaleRatio),
+        fats:    Math.round(calculated.macroSplit!.fats    * scaleRatio),
+      };
+    }
 
     const next: UserProfile = {
       name: (overrides.name ?? name).toString().trim(),
@@ -315,6 +327,8 @@ export default function ProfileScreen() {
       targetWeight: tw,
       targetDate: td,
       manualKcalOverride: manualOverride,
+      glassSizeMl: parseFloat(overrides.glassSizeMl !== undefined ? String(overrides.glassSizeMl) : glassSizeMl) || 250,
+      macroPreset: preset,
     };
 
     setProfile(next);
@@ -425,9 +439,33 @@ export default function ProfileScreen() {
         };
       case 'waterGoal':
         return {
-          mode: 'numeric', title: 'Water goal', subtitle: 'Glasses per day (250 ml each).',
+          mode: 'numeric', title: 'Water goal', subtitle: `Glasses per day (${glassSizeMl} ml each).`,
           initial: waterGoal, placeholder: '8', suffix: 'glasses',
           onSave: async (v) => { setWaterGoal(v); closeEdit(); await persistProfile({ waterGoal: parseInt(v) || 8 }); },
+        };
+      case 'glassSize':
+        return {
+          mode: 'numeric', title: 'Water glass size', subtitle: 'Volume of one glass in millilitres.',
+          initial: glassSizeMl, placeholder: '250', suffix: 'ml',
+          onSave: async (v) => { setGlassSizeMl(v); closeEdit(); await persistProfile({ glassSizeMl: parseFloat(v) || 250 }); },
+        };
+      case 'macroPreset':
+        return {
+          mode: 'picker', title: 'Macro split',
+          subtitle: 'How calories are divided across protein, carbs, and fat.',
+          options: [
+            { value: 'auto',          label: 'Auto (g per kg of body weight)' },
+            { value: 'balanced',      label: 'Balanced — 30 / 40 / 30' },
+            { value: 'highProtein',   label: 'High protein — 40 / 40 / 20' },
+            { value: 'keto',          label: 'Keto — 25 / 5 / 70' },
+            { value: 'mediterranean', label: 'Mediterranean — 20 / 50 / 30' },
+          ],
+          selected: macroPreset,
+          onSelect: async (v) => {
+            setMacroPreset(v as any);
+            closeEdit();
+            await persistProfile({ macroPreset: v as any });
+          },
         };
       default: return null;
     }
@@ -581,7 +619,23 @@ export default function ProfileScreen() {
                 c={c}
               />
               <Divider color={c.border} />
-              <StatRow label="Water goal" value={`${waterGoal} glasses`} onPress={() => setEditing('waterGoal')} c={c} />
+              <StatRow label="Water goal" value={`${waterGoal} glasses · ${glassSizeMl} ml each`} onPress={() => setEditing('waterGoal')} c={c} />
+              <Divider color={c.border} />
+              <StatRow label="Glass size" value={`${glassSizeMl} ml`} onPress={() => setEditing('glassSize')} c={c} />
+              <Divider color={c.border} />
+              <StatRow
+                label="Macro split"
+                value={
+                  macroPreset === 'auto'          ? 'Auto (per kg)'
+                  : macroPreset === 'balanced'    ? 'Balanced 30/40/30'
+                  : macroPreset === 'highProtein' ? 'High protein 40/40/20'
+                  : macroPreset === 'keto'        ? 'Keto 25/5/70'
+                  : macroPreset === 'mediterranean' ? 'Mediterranean 20/50/30'
+                  : 'Auto'
+                }
+                onPress={() => setEditing('macroPreset')}
+                c={c}
+              />
             </View>
           </Section>
 

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { UserProfile, DailyLog, FoodItem, CustomFoodTemplate, WeightEntry } from '../types';
+import { UserProfile, DailyLog, FoodItem, CustomFoodTemplate, WeightEntry, MealTemplate } from '../types';
 import { db, auth } from '../config/firebase';
 import { doc, setDoc, getDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { getLocalDateString, getRecentDateStrings } from './date';
@@ -14,6 +14,7 @@ const RECENTS_KEY = '@nutrino_recents';   // last N template ids logged
 const RECENTS_MAX = 10;
 const WEIGHTS_KEY = '@nutrino_weights';   // sorted-by-date weight history
 const MILESTONE_KEY = '@nutrino_streak_milestone'; // highest streak the user has been celebrated for
+const MEAL_TEMPLATES_KEY = '@nutrino_meal_templates';
 
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
@@ -453,8 +454,11 @@ export const computeKcalStreak = async (targetCalories: number): Promise<number>
   for (const d of dates) {
     try {
       const v = await AsyncStorage.getItem(`${LOGS_KEY}${d}`);
-      if (!v) break; // missing day breaks the streak
+      if (!v) break;
       const log = JSON.parse(v) as DailyLog;
+      // Cheat days preserve the streak even if calories are out of range,
+      // as long as the user logged something.
+      if (log?.cheatDay && log.foods.length > 0) { streak++; continue; }
       const kcal = log?.totalCalories ?? 0;
       if (kcal >= lo && kcal <= hi) streak++;
       else break;
@@ -463,4 +467,50 @@ export const computeKcalStreak = async (targetCalories: number): Promise<number>
     }
   }
   return streak;
+};
+
+/**
+ * Toggle (or set) the cheat-day flag on a daily log.
+ * Cheat days don't break the kcal streak.
+ */
+export const setCheatDay = async (date: string, value: boolean): Promise<void> => {
+  let log = await getDailyLog(date);
+  if (!log) {
+    log = {
+      date, foods: [], totalCalories: 0, totalProtein: 0, totalCarbs: 0, totalFats: 0, waterIntake: 0,
+    };
+  }
+  log.cheatDay = value;
+  await saveDailyLog(date, log);
+};
+
+// ────────────────────────── Meal templates ──────────────────────────
+
+export const getMealTemplates = async (): Promise<MealTemplate[]> => {
+  try {
+    const v = await AsyncStorage.getItem(MEAL_TEMPLATES_KEY);
+    return v ? JSON.parse(v) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveMealTemplate = async (tpl: MealTemplate): Promise<void> => {
+  try {
+    const list = await getMealTemplates();
+    const idx = list.findIndex(t => t.id === tpl.id);
+    if (idx >= 0) list[idx] = tpl; else list.unshift(tpl);
+    await AsyncStorage.setItem(MEAL_TEMPLATES_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.error('Failed to save meal template', e);
+  }
+};
+
+export const deleteMealTemplate = async (id: string): Promise<void> => {
+  try {
+    const list = await getMealTemplates();
+    await AsyncStorage.setItem(MEAL_TEMPLATES_KEY, JSON.stringify(list.filter(t => t.id !== id)));
+  } catch (e) {
+    console.error('Failed to delete meal template', e);
+  }
 };

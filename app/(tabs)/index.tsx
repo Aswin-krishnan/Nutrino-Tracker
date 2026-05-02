@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
-import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate } from '../../src/types';
+import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate, MealTemplate } from '../../src/types';
 import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
 import { guessMealType } from '../../src/utils/date';
 import { tokens } from '../../src/theme/tokens';
@@ -47,6 +47,11 @@ export default function DashboardScreen() {
   const [quickWeightInput, setQuickWeightInput] = useState('');
   const [isLoggingQuickWeight, setIsLoggingQuickWeight] = useState(false);
   const [quickAddingId, setQuickAddingId] = useState<string | null>(null);
+  // Yesterday's log — used by the "Copy from yesterday's [meal]" empty-state button
+  const [yesterdayLog, setYesterdayLog] = useState<DailyLog | null>(null);
+  // Inline modal for "Save as meal template"
+  const [savingMealKey, setSavingMealKey] = useState<MealType | 'other' | null>(null);
+  const [mealTemplateName, setMealTemplateName] = useState('');
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -128,7 +133,15 @@ export default function DashboardScreen() {
       setInitialLoadDone(true);
 
       const isToday = dateStr === getLocalDateString(new Date());
-      if (!isToday) return;
+      if (!isToday) {
+        setYesterdayLog(null);
+        return;
+      }
+
+      // Yesterday for the "copy from yesterday's [meal]" shortcut
+      const yDates = getRecentDateStrings(2);
+      const yLog = await getDailyLog(yDates[0]);
+      setYesterdayLog(yLog);
 
       // Background: streak + 7-day + weights + recents. All in parallel,
       // none awaited at call-site (loadData itself isn't blocked by them).
@@ -275,6 +288,54 @@ export default function DashboardScreen() {
     } finally {
       setIsLoggingQuickWeight(false);
     }
+  };
+
+  /** Toggle cheat-day status for the current date. */
+  const handleToggleCheatDay = async () => {
+    const dateStr = getLocalDateString(currentDate);
+    const newVal = !log?.cheatDay;
+    await setCheatDay(dateStr, newVal);
+    toastRef.current?.show(newVal ? 'Cheat day on — streak protected' : 'Cheat day off', 'success');
+    loadData({ background: true });
+  };
+
+  /** Copy every food from yesterday's same meal slot into today's log. */
+  const handleCopyYesterdayMeal = async (mealKey: MealType | 'other') => {
+    if (!yesterdayLog) return;
+    const items = yesterdayLog.foods.filter(f => ((f.mealType as MealType) || 'other') === mealKey);
+    if (items.length === 0) {
+      toastRef.current?.show("Nothing to copy from yesterday", 'error');
+      return;
+    }
+    const dateStr = getLocalDateString(currentDate);
+    for (const f of items) {
+      const clone: FoodItem = {
+        ...f,
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        loggedAt: new Date().toISOString(),
+      };
+      await addFoodToLog(dateStr, clone);
+    }
+    toastRef.current?.show(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`, 'success');
+    loadData({ background: true });
+  };
+
+  /** Save the foods in a given meal slot as a reusable named template. */
+  const handleSaveMealAsTemplate = async () => {
+    const name = mealTemplateName.trim();
+    if (!name || !savingMealKey || !log) return;
+    const items = log.foods.filter(f => ((f.mealType as MealType) || 'other') === savingMealKey);
+    if (items.length === 0) return;
+    const tpl: MealTemplate = {
+      id: `mt_${Date.now()}`,
+      name,
+      items: items.map(({ id, mealType, loggedAt, ...rest }) => rest),
+      updatedAt: new Date().toISOString(),
+    };
+    await saveMealTemplate(tpl);
+    toastRef.current?.show(`Saved "${name}"`, 'success');
+    setSavingMealKey(null);
+    setMealTemplateName('');
   };
 
   const handleAddWater = async () => {
@@ -542,8 +603,8 @@ export default function DashboardScreen() {
           <PressableScale onPress={() => setShowPicker(true)} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
             <FontAwesome5 name="calendar-alt" size={14} color={palette.primary} />
           </PressableScale>
-          <PressableScale onPress={forceSync} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
-            <Ionicons name="cloud-download-outline" size={16} color={palette.primary} />
+          <PressableScale onPress={() => router.push('/insights')} style={[styles.dayStripIconBtn, { backgroundColor: cardBg, borderColor }]}>
+            <Ionicons name="stats-chart" size={16} color={palette.primary} />
           </PressableScale>
         </View>
         
@@ -612,6 +673,23 @@ export default function DashboardScreen() {
               <Text style={styles.heroRemaining}>
                 {kcalRemainingText}
               </Text>
+
+              {/* Macro pacing — only when viewing today */}
+              {isViewingToday && consumedCal > 0 && profile.targetCalories > 0 && (() => {
+                const now = new Date();
+                const dayProgress = (now.getHours() + now.getMinutes() / 60) / 24;
+                const intakePct = consumedCal / profile.targetCalories;
+                const pacingDiff = intakePct - dayProgress;
+                const verdict =
+                  Math.abs(pacingDiff) < 0.08 ? 'right on pace'
+                  : pacingDiff > 0 ? 'ahead of pace'
+                  : 'behind pace';
+                return (
+                  <Text style={styles.heroPacing}>
+                    {Math.round(dayProgress * 100)}% through day · {Math.round(intakePct * 100)}% of target — {verdict}
+                  </Text>
+                );
+              })()}
             </LinearGradient>
           </Animated.View>
         </EntranceView>
@@ -873,23 +951,42 @@ export default function DashboardScreen() {
          <EntranceView delay={300}>
          <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionHeader, {color: textPrimary}]}>{isViewingToday ? "Today's meals" : 'Meals'}</Text>
-          {log && log.foods.length > 0 && (
-            <TouchableOpacity
-              onPress={() => {
-                if (isSelectionMode) {
-                  setIsSelectionMode(false);
-                  setSelectedFoodIds([]);
-                } else {
-                  setIsSelectionMode(true);
-                }
-              }}
-              style={[styles.selectBtn, isSelectionMode && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#eff6ff' }]}
-            >
-              <Text style={[styles.selectBtnText, { color: '#3b82f6' }]}>
-                {isSelectionMode ? 'Cancel' : 'Select'}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {/* Cheat day pill — only visible when viewing today */}
+            {isViewingToday && (
+              <PressableScale
+                onPress={handleToggleCheatDay}
+                style={[
+                  styles.cheatDayBtn,
+                  log?.cheatDay
+                    ? { backgroundColor: '#f97316' + '22', borderColor: '#f97316' }
+                    : { backgroundColor: 'transparent', borderColor },
+                ]}
+              >
+                <FontAwesome5 name={log?.cheatDay ? 'check' : 'cookie'} size={10} color={log?.cheatDay ? '#f97316' : textSecondary} solid={!!log?.cheatDay} style={{ marginRight: 6 }} />
+                <Text style={[styles.cheatDayText, { color: log?.cheatDay ? '#f97316' : textSecondary }]}>
+                  Cheat day
+                </Text>
+              </PressableScale>
+            )}
+            {log && log.foods.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  if (isSelectionMode) {
+                    setIsSelectionMode(false);
+                    setSelectedFoodIds([]);
+                  } else {
+                    setIsSelectionMode(true);
+                  }
+                }}
+                style={[styles.selectBtn, isSelectionMode && { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#eff6ff' }]}
+              >
+                <Text style={[styles.selectBtnText, { color: palette.primary }]}>
+                  {isSelectionMode ? 'Cancel' : 'Select'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
 
         <View style={[styles.logCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
@@ -914,10 +1011,33 @@ export default function DashboardScreen() {
                   : 'Nothing was logged for this day.'}
               </Text>
               {isViewingToday && (
-                <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={[styles.emptyCta, { backgroundColor: palette.primary, flexDirection: 'row', alignItems: 'center' }]}>
-                  <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
-                  <Text style={styles.emptyCtaText}>Add your first meal</Text>
-                </PressableScale>
+                <View style={{ alignItems: 'center', gap: 10 }}>
+                  <PressableScale onPress={() => router.push('/(tabs)/add-food')} style={[styles.emptyCta, { backgroundColor: palette.primary, flexDirection: 'row', alignItems: 'center' }]}>
+                    <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
+                    <Text style={styles.emptyCtaText}>Add your first meal</Text>
+                  </PressableScale>
+                  {/* Copy yesterday's meals — only when yesterday actually has any */}
+                  {yesterdayLog && yesterdayLog.foods.length > 0 && (
+                    <PressableScale
+                      onPress={async () => {
+                        const dateStr = getLocalDateString(currentDate);
+                        for (const f of yesterdayLog.foods) {
+                          await addFoodToLog(dateStr, {
+                            ...f,
+                            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                            loggedAt: new Date().toISOString(),
+                          });
+                        }
+                        toastRef.current?.show(`Copied ${yesterdayLog.foods.length} items from yesterday`, 'success');
+                        loadData({ background: true });
+                      }}
+                      style={[styles.emptyCtaGhost, { borderColor: palette.primary }]}
+                    >
+                      <Ionicons name="copy-outline" size={12} color={palette.primary} style={{ marginRight: 6 }} />
+                      <Text style={[styles.emptyCtaGhostText, { color: palette.primary }]}>Copy yesterday's meals</Text>
+                    </PressableScale>
+                  )}
+                </View>
               )}
             </View>
           ) : (
@@ -930,6 +1050,15 @@ export default function DashboardScreen() {
                     <FontAwesome5 name={mealIcons[mealKey]} size={11} color={textSecondary} style={{marginRight: 7}} />
                     <Text style={[styles.mealHeaderText, {color: textSecondary}]}>{mealLabels[mealKey].toUpperCase()}</Text>
                     <Text style={[styles.mealHeaderKcal, {color: textSecondary}]}>{sumKcal} kcal</Text>
+                    {/* Save-as-template — only for today's meals with items in them */}
+                    {isViewingToday && items.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => { setSavingMealKey(mealKey); setMealTemplateName(`My ${mealLabels[mealKey].toLowerCase()}`); }}
+                        style={{ marginLeft: 8, padding: 4 }}
+                      >
+                        <Ionicons name="bookmark-outline" size={14} color={textSecondary} />
+                      </TouchableOpacity>
+                    )}
                   </View>
                   {items.map((food, idx) => {
                     const isSelected = selectedFoodIds.includes(food.id);
@@ -1022,6 +1151,37 @@ export default function DashboardScreen() {
               <Text style={styles.milestoneTap}>Tap to dismiss</Text>
             </LinearGradient>
           </EntranceView>
+        </Pressable>
+      )}
+
+      {/* "Save as meal template" modal */}
+      {savingMealKey && (
+        <Pressable onPress={() => setSavingMealKey(null)} style={styles.tplBackdrop}>
+          <Pressable style={[styles.tplBox, { backgroundColor: c.surface, borderColor }]} onPress={(e) => e.stopPropagation()}>
+            <Text style={[styles.tplTitle, { color: textPrimary }]}>Save meal as template</Text>
+            <Text style={[styles.tplSub, { color: textSecondary }]}>One-tap re-log this combo from Add Food.</Text>
+            <TextInput
+              style={[styles.tplInput, { backgroundColor: c.surfaceMuted, color: textPrimary, borderColor }]}
+              value={mealTemplateName}
+              onChangeText={setMealTemplateName}
+              placeholder="Template name"
+              placeholderTextColor={textSecondary}
+              autoFocus
+              selectTextOnFocus
+            />
+            <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+              <PressableScale onPress={() => setSavingMealKey(null)} style={[styles.tplBtn, { borderColor, borderWidth: 1 }]}>
+                <Text style={[styles.tplBtnText, { color: textSecondary }]}>Cancel</Text>
+              </PressableScale>
+              <PressableScale
+                onPress={handleSaveMealAsTemplate}
+                disabled={!mealTemplateName.trim()}
+                style={[styles.tplBtn, { backgroundColor: palette.primary }]}
+              >
+                <Text style={[styles.tplBtnText, { color: '#fff' }]}>Save</Text>
+              </PressableScale>
+            </View>
+          </Pressable>
         </Pressable>
       )}
 
@@ -1267,6 +1427,26 @@ const styles = StyleSheet.create({
   quickAddPlus: { width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   quickAddName: { fontSize: 13, fontWeight: '800' },
   quickAddSub: { fontSize: 11, fontWeight: '600', marginTop: 1 },
+
+  // Hero pacing line
+  heroPacing: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '600', marginTop: 6 },
+
+  // Cheat-day pill
+  cheatDayBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1 },
+  cheatDayText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
+
+  // Empty-state ghost CTA (for "Copy yesterday's meals")
+  emptyCtaGhost: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1 },
+  emptyCtaGhostText: { fontSize: 12, fontWeight: '800' },
+
+  // Save-as-meal-template modal
+  tplBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 28, zIndex: 9500 },
+  tplBox: { borderRadius: 20, padding: 22, borderWidth: 1, shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.3, shadowRadius: 16, elevation: 12 },
+  tplTitle: { fontSize: 17, fontWeight: '900', letterSpacing: -0.2 },
+  tplSub: { fontSize: 12, fontWeight: '500', marginTop: 4, marginBottom: 14 },
+  tplInput: { borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, fontSize: 15, fontWeight: '700' },
+  tplBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
+  tplBtnText: { fontSize: 13, fontWeight: '800' },
 
   // FAB
   fab: {

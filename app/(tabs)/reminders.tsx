@@ -46,6 +46,7 @@ export default function RemindersScreen() {
 
   const [mealsEnabled, setMealsEnabled] = useState(false);
   const [waterEnabled, setWaterEnabled] = useState(false);
+  const [streakAlertEnabled, setStreakAlertEnabled] = useState(false);
   const [mealTimes, setMealTimes] = useState<Record<MealKey, MealTime>>(DEFAULT_MEAL_TIMES);
   const [waterStart, setWaterStart] = useState(DEFAULT_WATER_START);
   const [waterEnd, setWaterEnd] = useState(DEFAULT_WATER_END);
@@ -60,9 +61,34 @@ export default function RemindersScreen() {
     const s = await getSettings();
     if (s.mealsEnabled !== undefined) setMealsEnabled(s.mealsEnabled);
     if (s.waterEnabled !== undefined) setWaterEnabled(s.waterEnabled);
+    if (s.streakAlertEnabled !== undefined) setStreakAlertEnabled(s.streakAlertEnabled);
     if (s.mealTimes) setMealTimes({ ...DEFAULT_MEAL_TIMES, ...s.mealTimes });
     if (typeof s.waterStart === 'number') setWaterStart(s.waterStart);
     if (typeof s.waterEnd === 'number') setWaterEnd(s.waterEnd);
+  };
+
+  /** Daily 8 PM nudge: "Don't break your streak — log today!" */
+  const toggleStreakAlert = async (val: boolean) => {
+    setStreakAlertEnabled(val);
+    await persist({ streakAlertEnabled: val });
+    const ID = 'streak_at_risk';
+    await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (val) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: ID,
+        content: {
+          title: "Don't break your streak 🔥",
+          body: "Log today's meals to keep your streak alive.",
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: 20, minute: 0,
+        } as any,
+      });
+    }
   };
 
   const persist = async (patch: Record<string, any>) => {
@@ -317,7 +343,30 @@ export default function RemindersScreen() {
         </View>
         </EntranceView>
 
-        <EntranceView delay={180}>
+        {/* Streak-at-risk: 8 PM daily nudge */}
+        <EntranceView delay={150}>
+        <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, marginTop: 15}]}>
+          <View style={styles.settingRow}>
+            <View style={styles.settingInfo}>
+              <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(249,115,22,0.2)' : '#fed7aa'}]}>
+                <FontAwesome5 name="fire" size={16} color={'#f97316'} solid />
+              </View>
+              <View style={{marginLeft: 15, flex: 1}}>
+                <Text style={[styles.settingName, {color: textPrimary}]}>Don't break your streak</Text>
+                <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily 8 PM nudge to log if you haven't already</Text>
+              </View>
+            </View>
+            <Switch
+              value={streakAlertEnabled}
+              onValueChange={toggleStreakAlert}
+              trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#fdba74' }}
+              thumbColor={streakAlertEnabled ? '#f97316' : (isDark ? '#94a3b8' : '#fff')}
+            />
+          </View>
+        </View>
+        </EntranceView>
+
+        <EntranceView delay={210}>
         <PressableScale
           style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
           onPress={sendTestNotification}
