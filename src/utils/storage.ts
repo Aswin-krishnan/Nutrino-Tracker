@@ -15,6 +15,7 @@ const RECENTS_MAX = 10;
 const WEIGHTS_KEY = '@nutrino_weights';   // sorted-by-date weight history
 const MILESTONE_KEY = '@nutrino_streak_milestone'; // highest streak the user has been celebrated for
 const MEAL_TEMPLATES_KEY = '@nutrino_meal_templates';
+const WELCOME_DISMISSED_KEY = '@nutrino_welcome_dismissed';
 
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
@@ -482,6 +483,19 @@ export const setCheatDay = async (date: string, value: boolean): Promise<void> =
   }
   log.cheatDay = value;
   await saveDailyLog(date, log);
+};
+
+// ────────────────────────── Welcome card ──────────────────────────
+// First-time-user welcome card on the dashboard. Shown until the user
+// either dismisses it or logs their first meal.
+
+export const isWelcomeCardDismissed = async (): Promise<boolean> => {
+  try { return (await AsyncStorage.getItem(WELCOME_DISMISSED_KEY)) === '1'; }
+  catch { return false; }
+};
+
+export const dismissWelcomeCard = async (): Promise<void> => {
+  try { await AsyncStorage.setItem(WELCOME_DISMISSED_KEY, '1'); } catch {}
 };
 
 // ────────────────────────── Meal templates ──────────────────────────

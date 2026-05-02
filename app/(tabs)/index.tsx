@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
 import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate, MealTemplate } from '../../src/types';
 import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
@@ -52,6 +52,9 @@ export default function DashboardScreen() {
   // Inline modal for "Save as meal template"
   const [savingMealKey, setSavingMealKey] = useState<MealType | 'other' | null>(null);
   const [mealTemplateName, setMealTemplateName] = useState('');
+  // First-time welcome card — auto-hides once dismissed or when any meal
+  // has been logged.
+  const [showWelcomeCard, setShowWelcomeCard] = useState(false);
   
   const { selectedDate: currentDate, setSelectedDate: setCurrentDate } = useDate();
   const [showPicker, setShowPicker] = useState(false);
@@ -131,6 +134,15 @@ export default function DashboardScreen() {
       setLog(daily);
       setWater(daily?.waterIntake ?? 0);
       setInitialLoadDone(true);
+
+      // Welcome card shows only when (a) user hasn't dismissed and (b) no
+      // meals logged today. Once they log anything it auto-hides.
+      if (!(daily && daily.foods.length > 0)) {
+        const dismissed = await isWelcomeCardDismissed();
+        setShowWelcomeCard(!dismissed);
+      } else {
+        setShowWelcomeCard(false);
+      }
 
       const isToday = dateStr === getLocalDateString(new Date());
       if (!isToday) {
@@ -612,6 +624,40 @@ export default function DashboardScreen() {
           <Text style={[styles.greeting, {color: textSecondary}]}>{getGreeting()},</Text>
           <Text style={[styles.headerTitle, {color: textPrimary}]}>{displayName}!</Text>
         </View>
+
+        {/* First-time welcome card — orientation tips for new users */}
+        {showWelcomeCard && currentDate.toDateString() === new Date().toDateString() && (
+          <EntranceView delay={30}>
+            <LinearGradient
+              colors={[palette.primary, palette.primaryDark]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={styles.welcomeCard}
+            >
+              <View style={styles.welcomeHeaderRow}>
+                <Text style={styles.welcomeEmoji}>👋</Text>
+                <Text style={styles.welcomeTitle}>Welcome to Nutrino</Text>
+                <PressableScale
+                  onPress={async () => { await dismissWelcomeCard(); setShowWelcomeCard(false); }}
+                  style={styles.welcomeClose}
+                >
+                  <Ionicons name="close" size={16} color="rgba(255,255,255,0.85)" />
+                </PressableScale>
+              </View>
+              <View style={styles.welcomeTipRow}>
+                <Text style={styles.welcomeBullet}>•</Text>
+                <Text style={styles.welcomeTip}>Tap the <Text style={{fontWeight:'900'}}>+</Text> button or the Add Food tab to log your first meal</Text>
+              </View>
+              <View style={styles.welcomeTipRow}>
+                <Text style={styles.welcomeBullet}>•</Text>
+                <Text style={styles.welcomeTip}>Swipe left/right between tabs to navigate quickly</Text>
+              </View>
+              <View style={styles.welcomeTipRow}>
+                <Text style={styles.welcomeBullet}>•</Text>
+                <Text style={styles.welcomeTip}>Visit Profile to set your goal weight and tweak targets</Text>
+              </View>
+            </LinearGradient>
+          </EntranceView>
+        )}
 
         {!syncStatus.ok && (
           <TouchableOpacity onPress={forceSync} style={styles.syncBanner}>
@@ -1427,6 +1473,16 @@ const styles = StyleSheet.create({
   quickAddPlus: { width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   quickAddName: { fontSize: 13, fontWeight: '800' },
   quickAddSub: { fontSize: 11, fontWeight: '600', marginTop: 1 },
+
+  // Welcome card (first-time orientation)
+  welcomeCard: { borderRadius: 18, padding: 16, marginBottom: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.2, shadowRadius: 12, elevation: 6 },
+  welcomeHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  welcomeEmoji: { fontSize: 18, marginRight: 8 },
+  welcomeTitle: { color: '#fff', fontSize: 16, fontWeight: '900', flex: 1, letterSpacing: -0.2 },
+  welcomeClose: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
+  welcomeTipRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 4 },
+  welcomeBullet: { color: 'rgba(255,255,255,0.85)', fontSize: 14, fontWeight: '900', marginRight: 8, lineHeight: 18 },
+  welcomeTip: { color: '#fff', fontSize: 12, fontWeight: '600', lineHeight: 18, flex: 1 },
 
   // Hero pacing line
   heroPacing: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '600', marginTop: 6 },
