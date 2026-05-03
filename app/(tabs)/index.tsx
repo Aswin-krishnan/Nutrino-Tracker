@@ -1082,19 +1082,28 @@ export default function DashboardScreen() {
           {/* WATER — moved below macros. Less critical than calorie/macro
               tracking, lives here for at-a-glance hydration but doesn't
               dominate the dashboard. */}
+          {/* Water card — palette-aware. Was hardcoded to Tailwind blue;
+              now follows the active theme so Mango Sunset / Forest Run /
+              Onyx all render correctly. The "achieved" state keeps the
+              palette-driven gradient for visual reward. */}
           <View style={{ marginTop: 18 }}>
             <LinearGradient
-              colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
+              colors={waterAchieved ? [palette.primary, palette.primaryDark] : c.background}
               start={{x:0, y:0}} end={{x:1, y:1}}
               style={[styles.waterQuickCard, {borderColor: waterAchieved ? 'transparent' : borderColor}]}
             >
               <View style={styles.waterInfo}>
-                <View style={[styles.waterIconContainer, waterAchieved ? {backgroundColor: 'rgba(255,255,255,0.3)'} : {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#ebf8ff'}]}>
-                  <FontAwesome5 name="tint" size={20} color={waterAchieved ? "#fff" : "#3b82f6"} />
+                <View style={[
+                  styles.waterIconContainer,
+                  waterAchieved
+                    ? {backgroundColor: 'rgba(255,255,255,0.3)'}
+                    : {backgroundColor: palette.primary + (isDark ? '33' : '20')},
+                ]}>
+                  <FontAwesome5 name="tint" size={20} color={waterAchieved ? "#fff" : palette.primary} />
                 </View>
                 <View>
                   <Text style={[styles.waterCardTitle, {color: waterAchieved ? '#fff' : textPrimary}]}>Daily Water</Text>
-                  <Text style={[styles.waterCardSub, {color: waterAchieved ? '#ccfbf1' : textSecondary}]}>{water} / {targetWater} glasses</Text>
+                  <Text style={[styles.waterCardSub, {color: waterAchieved ? 'rgba(255,255,255,0.85)' : textSecondary}]}>{water} / {targetWater} glasses</Text>
                 </View>
               </View>
 
@@ -1106,11 +1115,20 @@ export default function DashboardScreen() {
                   </View>
                 )}
                 <View style={styles.waterActionRow}>
-                  <PressableScale style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
+                  <PressableScale
+                    style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]}
+                    onPress={handleRemoveWater}
+                  >
                     <FontAwesome5 name="minus" size={14} color={waterAchieved ? "#fff" : textSecondary}/>
                   </PressableScale>
-                  <PressableScale style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
-                    <FontAwesome5 name="plus" size={14} color={waterAchieved ? "#0f766e" : "#fff"}/>
+                  <PressableScale
+                    style={[styles.waterBtnIcon, {
+                      backgroundColor: waterAchieved ? '#fff' : palette.primary,
+                      borderColor: waterAchieved ? '#fff' : palette.primary,
+                    }]}
+                    onPress={handleAddWater}
+                  >
+                    <FontAwesome5 name="plus" size={14} color={waterAchieved ? palette.primaryDark : "#fff"}/>
                   </PressableScale>
                 </View>
               </View>

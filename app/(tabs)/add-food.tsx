@@ -566,20 +566,17 @@ export default function AddFoodScreen() {
                     <View style={{paddingVertical: 30, alignItems: 'center'}}>
                       <Text style={{color: textSecondary, fontSize: 14, marginBottom: 12}}>No matches. Add it as a custom food?</Text>
                       <TouchableOpacity onPress={() => { setCName(searchQuery); setMode('create'); }}>
-                        <Text style={{color: '#3b82f6', fontWeight: '800'}}>+ Create "{searchQuery}"</Text>
+                        <Text style={{color: palette.primary, fontWeight: '800'}}>+ Create "{searchQuery}"</Text>
                       </TouchableOpacity>
                     </View>
                   )}
                 </View>
               ) : (
-                <LinearGradient
-                  colors={isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#eff6ff', '#dbeafe']}
-                  start={{x:0, y:0}} end={{x:1, y:1}}
-                  style={[styles.macroCard, {borderColor: isDark?borderColor:'transparent'}]}
-                >
+                // Selected-template detail view, palette-aware
+                <View style={[styles.macroCard, { backgroundColor: isDark ? cardBg : palette.primary + '14', borderColor: isDark ? borderColor : palette.primary + '40' }]}>
                   <View style={styles.macroHeaderRow}>
                     <TouchableOpacity onPress={() => setSelectedTemplate(null)} style={{marginRight: 15}}>
-                      <Ionicons name="arrow-back" size={28} color="#3b82f6"/>
+                      <Ionicons name="arrow-back" size={28} color={palette.primary}/>
                     </TouchableOpacity>
                     <Text style={[styles.resultsHeader, {color: textPrimary, flexShrink: 1}]} numberOfLines={2}>{selectedTemplate.name}</Text>
                   </View>
@@ -591,30 +588,50 @@ export default function AddFoodScreen() {
                       <TouchableOpacity
                         key={key}
                         onPress={() => setMealType(key)}
-                        style={[styles.mealChip, {borderColor: mealType === key ? '#3b82f6' : borderColor, backgroundColor: mealType === key ? (isDark ? 'rgba(59,130,246,0.2)' : '#dbeafe') : 'transparent'}]}
+                        style={[styles.mealChip, {
+                          borderColor: mealType === key ? palette.primary : borderColor,
+                          backgroundColor: mealType === key
+                            ? (isDark ? palette.primary + '33' : palette.primary + '20')
+                            : 'transparent',
+                        }]}
                       >
-                        <FontAwesome5 name={icon} size={11} color={mealType === key ? '#3b82f6' : textSecondary} style={{marginRight: 6}} />
-                        <Text style={[styles.mealChipText, {color: mealType === key ? '#3b82f6' : textSecondary, fontWeight: mealType === key ? '900' : '700'}]}>{label}</Text>
+                        <FontAwesome5 name={icon} size={11} color={mealType === key ? palette.primary : textSecondary} style={{marginRight: 6}} />
+                        <Text style={[styles.mealChipText, {
+                          color: mealType === key ? palette.primary : textSecondary,
+                          fontWeight: mealType === key ? '900' : '700',
+                        }]}>{label}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
 
                   {/* Quantity row */}
-                  <View style={[styles.formulaRow, {backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#bfdbfe'}]}>
+                  <View style={[styles.formulaRow, {backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : palette.primary + '2a'}]}>
                     <View style={{flex: 1}}>
-                      <Text style={[styles.formulaLabel, {color: isDark ? '#fff' : '#1e3a8a'}]}>QUANTITY ({logUnit.toUpperCase()})</Text>
+                      <Text style={[styles.formulaLabel, {color: isDark ? '#fff' : palette.primaryDark}]}>QUANTITY ({logUnit.toUpperCase()})</Text>
                       {selectedTemplate.gramsPerPiece && selectedTemplate.baseUnit !== 'grams' && (
                         <View style={{flexDirection: 'row', gap: 5, marginTop: 8}}>
-                          <TouchableOpacity onPress={() => setLogUnit(selectedTemplate.baseUnit)} style={[styles.unitSmallBtn, logUnit === selectedTemplate.baseUnit && styles.unitSmallBtnActive]}>
+                          <TouchableOpacity
+                            onPress={() => setLogUnit(selectedTemplate.baseUnit)}
+                            style={[
+                              styles.unitSmallBtn,
+                              logUnit === selectedTemplate.baseUnit && { backgroundColor: palette.primary, borderColor: palette.primary },
+                            ]}
+                          >
                             <Text style={[styles.unitSmallBtnText, logUnit === selectedTemplate.baseUnit && {color: '#fff'}]}>{selectedTemplate.baseUnit.toUpperCase()}</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity onPress={() => setLogUnit('grams')} style={[styles.unitSmallBtn, logUnit === 'grams' && styles.unitSmallBtnActive]}>
+                          <TouchableOpacity
+                            onPress={() => setLogUnit('grams')}
+                            style={[
+                              styles.unitSmallBtn,
+                              logUnit === 'grams' && { backgroundColor: palette.primary, borderColor: palette.primary },
+                            ]}
+                          >
                             <Text style={[styles.unitSmallBtnText, logUnit === 'grams' && {color: '#fff'}]}>GRAMS</Text>
                           </TouchableOpacity>
                         </View>
                       )}
                     </View>
-                    <TextInput style={styles.formulaInput} keyboardType="numeric" value={multiplierVal} onChangeText={setMultiplierVal} selectTextOnFocus />
+                    <TextInput style={[styles.formulaInput, { color: isDark ? '#fff' : palette.primaryDark }]} keyboardType="numeric" value={multiplierVal} onChangeText={setMultiplierVal} selectTextOnFocus placeholderTextColor={textSecondary} />
                   </View>
                   <Text style={[styles.mathNote, {color: textSecondary}]}>Macros scale automatically from a {selectedTemplate.baseQuantity} {selectedTemplate.baseUnit} reference.</Text>
 
@@ -647,7 +664,7 @@ export default function AddFoodScreen() {
                         : <Text style={styles.btnText}>Add to log</Text>}
                     </LinearGradient>
                   </PressableScale>
-                </LinearGradient>
+                </View>
               )}
             </View>
           ) : (
@@ -942,7 +959,7 @@ const styles = StyleSheet.create({
 
   formulaRow: { flexDirection: 'row', alignItems: 'center', padding: 15, borderRadius: 16, marginBottom: 5 },
   formulaLabel: { flex: 1, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 },
-  formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', color: '#1e293b', width: 100, textAlign: 'center' },
+  formulaInput: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 15, fontSize: 22, fontWeight: '900', width: 100, textAlign: 'center' },
   mathNote: { fontSize: 12, fontStyle: 'italic', marginBottom: 25, paddingHorizontal: 5, marginTop: 2, lineHeight: 18 },
   // Custom-food form header
   formHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(148,163,184,0.25)' },

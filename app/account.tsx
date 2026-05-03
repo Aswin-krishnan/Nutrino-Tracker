@@ -16,6 +16,82 @@ import { APP_VERSION } from '../src/utils/version';
 import { PressableScale } from '../src/components/PressableScale';
 
 /**
+ * Friendly export summary — what we surface at the top of the export modal
+ * so users see a readable digest of their data instead of raw JSON.
+ */
+interface ExportSummary {
+  daysLogged: number;
+  totalMeals: number;
+  totalKcal: number;
+  totalProtein: number;
+  oldestDate?: string;
+  newestDate?: string;
+  weightEntries: number;
+  customFoodCount: number;
+  mealTemplateCount: number;
+  hasProfile: boolean;
+}
+
+function computeExportSummary(data: Record<string, any>): ExportSummary {
+  const logKeys = Object.keys(data).filter(k => k.startsWith('@nutrino_logs_'));
+  let totalMeals = 0;
+  let totalKcal = 0;
+  let totalProtein = 0;
+  let daysLogged = 0;
+  const datesWithMeals: string[] = [];
+  for (const k of logKeys) {
+    const log = data[k];
+    if (log && Array.isArray(log.foods) && log.foods.length > 0) {
+      daysLogged++;
+      totalMeals += log.foods.length;
+      totalKcal += log.totalCalories || 0;
+      totalProtein += log.totalProtein || 0;
+      const date = k.replace('@nutrino_logs_', '');
+      datesWithMeals.push(date);
+    }
+  }
+  datesWithMeals.sort();
+  const weights = data['@nutrino_weights'];
+  const customFoods = data['@nutrino_custom_foods'];
+  const mealTemplates = data['@nutrino_meal_templates'];
+  return {
+    daysLogged,
+    totalMeals,
+    totalKcal: Math.round(totalKcal),
+    totalProtein: Math.round(totalProtein),
+    oldestDate: datesWithMeals[0],
+    newestDate: datesWithMeals[datesWithMeals.length - 1],
+    weightEntries: Array.isArray(weights) ? weights.length : 0,
+    customFoodCount: Array.isArray(customFoods) ? customFoods.length : 0,
+    mealTemplateCount: Array.isArray(mealTemplates) ? mealTemplates.length : 0,
+    hasProfile: !!data['@nutrino_profile'],
+  };
+}
+
+function fmtDate(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+const ExportStatTile = ({
+  label, value, icon, color, c,
+}: {
+  label: string; value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  c: any;
+}) => (
+  <View style={[styles.exportTile, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[styles.exportTileIconWrap, { backgroundColor: color + '22' }]}>
+      <Ionicons name={icon} size={14} color={color} />
+    </View>
+    <Text style={[styles.exportTileLabel, { color }]}>{label.toUpperCase()}</Text>
+    <Text style={[styles.exportTileValue, { color: c.textPrimary }]}>{value}</Text>
+  </View>
+);
+
+/**
  * Account screen — separate from Profile so the user-data / privacy stuff
  * (email, password reset, export, account deletion, sign out, version) sits
  * in one focused place. Reachable via the cog icon on the Profile header.
@@ -34,6 +110,8 @@ export default function AccountScreen() {
   const [isWiping, setIsWiping] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
   const [exportData, setExportData] = useState('');
+  const [exportSummary, setExportSummary] = useState<ExportSummary | null>(null);
+  const [showRawExport, setShowRawExport] = useState(false);
 
   useEffect(() => {
     getAuthState().then(e => setEmail(e || auth.currentUser?.email || ''));
@@ -92,13 +170,15 @@ export default function AccountScreen() {
       const data: Record<string, any> = {};
       for (const k of nutrinoKeys) {
         const v = await AsyncStorage.getItem(k);
-        try {
-          data[k] = v ? JSON.parse(v) : v;
-        } catch {
-          data[k] = v;
-        }
+        try { data[k] = v ? JSON.parse(v) : v; } catch { data[k] = v; }
       }
+      // Build a friendly summary for the modal — counts, totals, sample
+      // values — so users can see at a glance what's in their backup
+      // instead of staring at a wall of JSON.
+      const summary = computeExportSummary(data);
+      setExportSummary(summary);
       setExportData(JSON.stringify({ exportedAt: new Date().toISOString(), version: APP_VERSION, data }, null, 2));
+      setShowRawExport(false);
       setExportVisible(true);
     } catch (e: any) {
       showNutrinoAlert({ title: 'Export failed', message: e.message || 'Try again.', tone: 'error' });
@@ -368,24 +448,94 @@ export default function AccountScreen() {
         <Text style={[styles.version, { color: c.textMuted }]}>Nutrino · v{APP_VERSION}</Text>
       </ScrollView>
 
-      {/* Export modal */}
+      {/* Export modal — readable summary view (with raw-JSON toggle) */}
       <Modal visible={exportVisible} animationType="slide" onRequestClose={() => setExportVisible(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: c.background[0] }}>
           <LinearGradient colors={c.background} style={{ flex: 1 }}>
             <View style={{ padding: 20, flex: 1 }}>
               <View style={styles.exportHeaderRow}>
-                <Text style={[styles.title, { color: c.textPrimary, fontSize: 20 }]}>Your data</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.exportEyebrow, { color: palette.primary }]}>YOUR BACKUP</Text>
+                  <Text style={[styles.title, { color: c.textPrimary, fontSize: 22, letterSpacing: -0.4 }]}>Data summary</Text>
+                </View>
                 <PressableScale onPress={() => setExportVisible(false)} style={[styles.backBtn, { backgroundColor: c.surface, borderColor: c.border }]}>
                   <Ionicons name="close" size={20} color={c.textPrimary} />
                 </PressableScale>
               </View>
-              <Text style={[styles.rowLabel, { color: c.textSecondary, marginBottom: 12 }]}>
-                Long-press the text below to copy. Save it somewhere safe.
-              </Text>
-              <ScrollView style={[styles.exportArea, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
-                <Text selectable style={[styles.exportText, { color: c.textPrimary }]}>
-                  {exportData}
-                </Text>
+
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {!showRawExport && exportSummary && (
+                  <>
+                    {/* Hero stats */}
+                    <View style={styles.exportHero}>
+                      <LinearGradient
+                        colors={palette.heroGradient}
+                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                        style={styles.exportHeroCard}
+                      >
+                        <Text style={styles.exportHeroLabel}>DAYS LOGGED</Text>
+                        <Text style={styles.exportHeroBig}>{exportSummary.daysLogged}</Text>
+                        <Text style={styles.exportHeroSub}>
+                          {exportSummary.oldestDate
+                            ? `${fmtDate(exportSummary.oldestDate)} → ${fmtDate(exportSummary.newestDate)}`
+                            : 'No meals logged yet'}
+                        </Text>
+                      </LinearGradient>
+                    </View>
+
+                    {/* Stat grid */}
+                    <View style={styles.exportStatGrid}>
+                      <ExportStatTile label="Total meals" value={exportSummary.totalMeals.toLocaleString()} icon="restaurant" color="#10b981" c={c} />
+                      <ExportStatTile label="Total kcal" value={exportSummary.totalKcal.toLocaleString()} icon="flame" color="#f97316" c={c} />
+                      <ExportStatTile label="Total protein" value={`${(exportSummary.totalProtein / 1000).toFixed(1)} kg`} icon="fitness" color="#14b8a6" c={c} />
+                      <ExportStatTile label="Weigh-ins" value={exportSummary.weightEntries.toString()} icon="speedometer" color="#0ea5e9" c={c} />
+                      <ExportStatTile label="Custom foods" value={exportSummary.customFoodCount.toString()} icon="bookmark" color="#a855f7" c={c} />
+                      <ExportStatTile label="Meal templates" value={exportSummary.mealTemplateCount.toString()} icon="layers" color="#ec4899" c={c} />
+                    </View>
+
+                    {/* Profile presence */}
+                    <View style={[styles.exportInfoCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+                      <View style={styles.exportInfoRow}>
+                        <Ionicons name={exportSummary.hasProfile ? 'checkmark-circle' : 'alert-circle'} size={20} color={exportSummary.hasProfile ? '#10b981' : '#f59e0b'} />
+                        <Text style={[styles.exportInfoText, { color: c.textPrimary }]}>
+                          {exportSummary.hasProfile ? 'Profile included (name, goals, macros)' : 'No profile in this backup'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Helpful note */}
+                    <View style={[styles.exportInfoCard, { backgroundColor: c.surfaceMuted, borderColor: c.border, marginTop: 12 }]}>
+                      <Text style={[styles.exportNoteTitle, { color: c.textPrimary }]}>About your backup</Text>
+                      <Text style={[styles.exportNote, { color: c.textSecondary }]}>
+                        Your data is also stored in the cloud (Firebase) and pulled down automatically on a fresh install. This export is a manual safety copy — copy or screenshot it if you want a portable record.
+                      </Text>
+                    </View>
+
+                    {/* Show-raw toggle */}
+                    <PressableScale onPress={() => setShowRawExport(true)} style={[styles.exportRawToggle, { backgroundColor: c.surface, borderColor: c.border }]}>
+                      <Ionicons name="code-slash" size={16} color={c.textSecondary} style={{ marginRight: 10 }} />
+                      <Text style={[styles.exportRawToggleText, { color: c.textPrimary }]}>Show raw JSON</Text>
+                      <Text style={[styles.exportRawToggleSub, { color: c.textMuted }]}>For developers</Text>
+                    </PressableScale>
+                  </>
+                )}
+
+                {showRawExport && (
+                  <>
+                    <PressableScale onPress={() => setShowRawExport(false)} style={[styles.exportBackToSummary, { backgroundColor: c.surface, borderColor: c.border }]}>
+                      <Ionicons name="chevron-back" size={16} color={c.textPrimary} style={{ marginRight: 8 }} />
+                      <Text style={[styles.exportRawToggleText, { color: c.textPrimary }]}>Back to summary</Text>
+                    </PressableScale>
+                    <Text style={[styles.rowLabel, { color: c.textSecondary, marginTop: 14, marginBottom: 8 }]}>
+                      Long-press the text below to copy the full backup.
+                    </Text>
+                    <ScrollView style={[styles.exportArea, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                      <Text selectable style={[styles.exportText, { color: c.textPrimary }]}>
+                        {exportData}
+                      </Text>
+                    </ScrollView>
+                  </>
+                )}
               </ScrollView>
             </View>
           </LinearGradient>
@@ -419,7 +569,53 @@ const styles = StyleSheet.create({
 
   version: { textAlign: 'center', fontSize: 11, fontWeight: '700', marginTop: 24, letterSpacing: 0.5 },
 
-  exportHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  exportArea: { flex: 1, borderRadius: 12, borderWidth: 1, padding: 12 },
+  exportHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 18 },
+  exportEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 1.4, marginBottom: 4 },
+
+  // Hero card with the headline "days logged" stat
+  exportHero: { marginBottom: 14 },
+  exportHeroCard: {
+    borderRadius: 18, padding: 20,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18, shadowRadius: 14, elevation: 6,
+  },
+  exportHeroLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: '900', letterSpacing: 1.3 },
+  exportHeroBig: { color: '#fff', fontSize: 44, fontWeight: '900', letterSpacing: -1.5, marginTop: 4 },
+  exportHeroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600', marginTop: 4 },
+
+  // Stat tile grid
+  exportStatGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+
+  // Generic info card (profile presence, helpful note)
+  exportInfoCard: { borderRadius: 14, padding: 14, borderWidth: 1 },
+  exportInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  exportInfoText: { fontSize: 13, fontWeight: '700', flex: 1 },
+  exportNoteTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3, marginBottom: 4 },
+  exportNote: { fontSize: 11, fontWeight: '500', lineHeight: 16 },
+
+  // "Show raw JSON" entry
+  exportRawToggle: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 14, paddingVertical: 12,
+    borderRadius: 12, borderWidth: 1, marginTop: 14,
+  },
+  exportRawToggleText: { fontSize: 13, fontWeight: '800', flex: 1 },
+  exportRawToggleSub: { fontSize: 11, fontWeight: '600' },
+  exportBackToSummary: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 10, borderWidth: 1, alignSelf: 'flex-start',
+  },
+
+  exportArea: { flex: 1, borderRadius: 12, borderWidth: 1, padding: 12, minHeight: 300 },
   exportText: { fontSize: 11, fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) },
+
+  // Stat tile
+  exportTile: {
+    flexBasis: '47%', flexGrow: 1,
+    borderRadius: 14, padding: 14, borderWidth: 1, minHeight: 86,
+  },
+  exportTileIconWrap: { width: 28, height: 28, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  exportTileLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6, marginBottom: 2 },
+  exportTileValue: { fontSize: 18, fontWeight: '900', letterSpacing: -0.4 },
 });
