@@ -41,23 +41,34 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Hide the OS native splash AS FAST AS POSSIBLE so the boring static
-    // logo shown by the OS gets replaced by our cinematic PremiumSplash
-    // immediately. The PremiumSplash is already mounted under the native
-    // splash via NavigationShell, so the moment we hide native, our
-    // animation takes over with no gap.
+    // logo gets replaced by our cinematic PremiumSplash immediately.
     setIsReady(true);
     SplashScreen.hideAsync().catch(() => {});
 
-    const initApp = async () => {
+    // CRITICAL: defer ALL heavy work for ~700ms so the splash animation
+    // has the main thread to itself for its entrance frames. The previous
+    // setup ran AsyncStorage reads, Firebase auth subscription, notification
+    // channel setup and `router.replace` (which mounts the entire tab tree)
+    // in parallel with the animation — that's what was causing the stutter.
+    //
+    // The animation's first ~600ms is the "expensive" part (halo bloom +
+    // logo spring + ring sweeps starting). After that the JS thread is
+    // mostly idle and can pick up routing without the user noticing.
+    const HEAVY_WORK_DELAY_MS = 700;
+
+    const initApp = () => {
       try {
         if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync('default', {
+          // Fire-and-forget — don't await; the channel doesn't need to exist
+          // before the user sees the dashboard, and awaiting blocked the JS
+          // thread during the splash entrance.
+          Notifications.setNotificationChannelAsync('default', {
             name: 'default',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#3b82f6',
             sound: 'default',
-          });
+          }).catch(() => {});
         }
 
         // OTA update check — silent, non-blocking.
@@ -65,9 +76,7 @@ export default function RootLayout() {
           .then(update => { if (update.isAvailable) return Updates.fetchUpdateAsync(); })
           .catch(e => console.log('OTA check failed (non-fatal):', e?.message));
 
-        // Routing — runs in the background while the cinematic animation
-        // plays. Wait one tick so the navigator is mounted before
-        // router.replace fires.
+        // Routing — runs AFTER the animation's heavy entrance frames.
         setTimeout(async () => {
           const email = await getAuthState();
           const atLoginScreen = segments[0] === 'login';
@@ -84,7 +93,7 @@ export default function RootLayout() {
               router.replace('/onboarding');
             }
           }
-        }, 50);
+        }, HEAVY_WORK_DELAY_MS);
 
         // Cinematic splash plays for ~2.4s, then exits.
         setTimeout(() => setShowAnimatedSplash(false), 2400);
@@ -96,23 +105,30 @@ export default function RootLayout() {
 
     initApp();
 
-    // Whenever Firebase Auth resolves (sign-in, app launch with cached token,
-    // or token refresh), flush any locally-cached writes that never made it
-    // to Firestore. This is the safety net that makes "uninstall + reinstall"
-    // truly safe — every write is retried until the cloud confirms it.
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        try {
-          const r = await flushPendingSync();
-          if (r.ok > 0 || r.failed > 0) {
-            console.log(`[pending-sync] flushed ok=${r.ok} failed=${r.failed}`);
+    // Pending-sync auto-flush — also deferred until the animation has
+    // settled. onAuthStateChanged itself synchronously subscribes (cheap),
+    // but when it fires, Firestore ops would compete with the animation
+    // for the JS thread. Wrap the subscription itself in a delayed mount.
+    let unsubscribe: (() => void) | undefined;
+    const authSubTimer = setTimeout(() => {
+      unsubscribe = onAuthStateChanged(auth, async (user) => {
+        if (user) {
+          try {
+            const r = await flushPendingSync();
+            if (r.ok > 0 || r.failed > 0) {
+              console.log(`[pending-sync] flushed ok=${r.ok} failed=${r.failed}`);
+            }
+          } catch (e) {
+            console.warn('flushPendingSync on auth change failed', e);
           }
-        } catch (e) {
-          console.warn('flushPendingSync on auth change failed', e);
         }
-      }
-    });
-    return () => unsubscribe();
+      });
+    }, HEAVY_WORK_DELAY_MS);
+
+    return () => {
+      clearTimeout(authSubTimer);
+      unsubscribe?.();
+    };
   }, []); // Run only once!
 
   if (!isReady) {
