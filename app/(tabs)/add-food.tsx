@@ -635,7 +635,7 @@ export default function AddFoodScreen() {
                   style={[styles.inputLight, {backgroundColor: inputBg, color: textPrimary, borderColor}]}
                   value={cName}
                   onChangeText={setCName}
-                  placeholder="Food name (e.g. Optimum Nutrition Whey)"
+                  placeholder="Food name — e.g. Mom's biryani"
                   placeholderTextColor={textSecondary}
                 />
               </View>

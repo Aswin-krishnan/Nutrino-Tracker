@@ -1243,7 +1243,7 @@ export default function DashboardScreen() {
               style={[styles.tplInput, { backgroundColor: c.surfaceMuted, color: textPrimary, borderColor }]}
               value={mealTemplateName}
               onChangeText={setMealTemplateName}
-              placeholder="Template name"
+              placeholder="e.g. Sunday brunch combo"
               placeholderTextColor={textSecondary}
               autoFocus
               selectTextOnFocus
