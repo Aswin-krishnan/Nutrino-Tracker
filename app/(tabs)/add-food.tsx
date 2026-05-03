@@ -496,15 +496,30 @@ export default function AddFoodScreen() {
                           <Text style={styles.clearRecentsText}>Clear</Text>
                         </TouchableOpacity>
                       </View>
-                      {recentFoods.map(f => (
-                        <TouchableOpacity key={f.id} style={[styles.resultItem, {borderColor}]} onPress={() => handleSelectTemplate(f)}>
-                          <View style={{flex: 1}}>
-                            <Text style={[styles.resultName, {color: textPrimary}]}>{f.name}</Text>
-                            <Text style={[styles.resultSub, {color: textSecondary}]}>{f.baseQuantity} {f.baseUnit} • {f.baseCalories} kcal</Text>
-                          </View>
-                          <Ionicons name="time-outline" size={18} color={textSecondary} />
-                        </TouchableOpacity>
-                      ))}
+                      {/* Compact horizontal-scroll strip — saves a ton of
+                          vertical space vs the previous full-width rows
+                          and drops the redundant clock icon. */}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.recentChipRow}
+                      >
+                        {recentFoods.map(f => (
+                          <TouchableOpacity
+                            key={f.id}
+                            onPress={() => handleSelectTemplate(f)}
+                            style={[styles.recentChip, { backgroundColor: inputBg, borderColor }]}
+                          >
+                            <View style={[styles.recentChipDot, { backgroundColor: palette.primary }]} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.recentChipName, { color: textPrimary }]} numberOfLines={1}>{f.name}</Text>
+                              <Text style={[styles.recentChipSub, { color: textSecondary }]} numberOfLines={1}>
+                                {f.baseCalories} kcal · {f.baseQuantity} {f.baseUnit}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
                     </View>
                   )}
 
@@ -958,6 +973,20 @@ const styles = StyleSheet.create({
   inputSuffix: { fontSize: 12, fontWeight: '700', marginLeft: 6 },
 
   recentHeader: { fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 10, marginTop: 5 },
+
+  // Recents — compact horizontal strip (replaced the old vertical list +
+  // clock icon, which was eating screen real estate).
+  recentChipRow: { paddingVertical: 6, paddingRight: 4, gap: 8 },
+  recentChip: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 9, paddingHorizontal: 12,
+    borderRadius: 12, borderWidth: 1,
+    minWidth: 170, maxWidth: 220,
+    marginRight: 8,
+  },
+  recentChipDot: { width: 5, height: 5, borderRadius: 2.5, marginRight: 9 },
+  recentChipName: { fontSize: 13, fontWeight: '800', letterSpacing: -0.1 },
+  recentChipSub: { fontSize: 10, fontWeight: '600', marginTop: 1 },
   recentHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 5 },
   clearRecentsBtn: { paddingVertical: 4, paddingHorizontal: 8 },
   clearRecentsText: { fontSize: 11, fontWeight: '800', color: '#ef4444', letterSpacing: 0.3 },

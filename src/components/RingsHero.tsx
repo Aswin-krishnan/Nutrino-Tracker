@@ -47,9 +47,7 @@ export const RingsHero: React.FC<Props> = ({
   const carbsPct = carbsTarget > 0 ? carbsConsumed / carbsTarget : 0;
   const fatPct = fatTarget > 0 ? fatConsumed / fatTarget : 0;
 
-  const remaining = Math.max(0, Math.round(kcalTarget - kcalConsumed));
   const over = kcalConsumed > kcalTarget;
-  const kcalPct = kcalTarget > 0 ? Math.round((kcalConsumed / kcalTarget) * 100) : 0;
 
   // Track tint — slightly visible against surface
   const trackBg = isDark ? '#1e293b' : '#e2e8f0';
@@ -62,11 +60,21 @@ export const RingsHero: React.FC<Props> = ({
 
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      {/* Eyebrow */}
-      <Text style={[styles.eyebrow, { color: palette.primary }]}>TODAY</Text>
-      <Text style={[styles.title, { color: c.textPrimary }]}>
-        {name ? `${name}'s rings` : 'Your rings'}
-      </Text>
+      {/* Header — eyebrow on the left, target chip on the right. The chip
+          replaces the cluttered "of 2,200 · 84%" text that used to sit in
+          the ring's centre and crowd the big kcal number. */}
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.eyebrow, { color: palette.primary }]}>TODAY</Text>
+          <Text style={[styles.title, { color: c.textPrimary }]}>
+            {name ? `${name}'s rings` : 'Your rings'}
+          </Text>
+        </View>
+        <View style={[styles.targetChip, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+          <Text style={[styles.targetChipLabel, { color: c.textMuted }]}>GOAL</Text>
+          <Text style={[styles.targetChipValue, { color: c.textPrimary }]}>{kcalTarget.toLocaleString()}</Text>
+        </View>
+      </View>
 
       {/* Ring stack */}
       <View style={styles.ringStack}>
@@ -105,20 +113,15 @@ export const RingsHero: React.FC<Props> = ({
           </View>
         </View>
 
-        {/* Center label — big calorie number, target underneath */}
+        {/* Center label — minimal: just the big kcal number with a small
+            "kcal" unit underneath. Target context lives in the top-right
+            chip; the macro chips below show per-macro progress. */}
         <View style={styles.centerLabel} pointerEvents="none">
           <AnimatedNumber
             value={Math.round(kcalConsumed)}
             style={[styles.centerNum, { color: over ? '#ef4444' : c.textPrimary }]}
           />
           <Text style={[styles.centerUnit, { color: c.textSecondary }]}>kcal</Text>
-          <View style={[styles.centerDivider, { backgroundColor: c.border }]} />
-          <Text style={[styles.centerSub, { color: c.textSecondary }]}>
-            {over ? `+${Math.abs(remaining - kcalTarget)} over goal` : `${remaining} to go`}
-          </Text>
-          <Text style={[styles.centerTarget, { color: c.textMuted }]}>
-            of {kcalTarget.toLocaleString()} · {kcalPct}%
-          </Text>
         </View>
       </View>
 
@@ -189,8 +192,22 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 5,
   },
-  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, alignSelf: 'flex-start' },
-  title: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5, alignSelf: 'flex-start', marginTop: 4, marginBottom: 18 },
+  // Header row — eyebrow + title on the left, target chip on the right
+  headerRow: {
+    flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',
+    alignSelf: 'stretch', marginBottom: 18,
+  },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
+  title: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5, marginTop: 4 },
+  targetChip: {
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 12, borderWidth: 1, marginTop: 4,
+    minWidth: 72,
+  },
+  targetChipLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  targetChipValue: { fontSize: 14, fontWeight: '900', letterSpacing: -0.4 },
+
   ringStack: {
     width: 240, height: 240,
     alignItems: 'center', justifyContent: 'center',
@@ -202,14 +219,12 @@ const styles = StyleSheet.create({
   },
   centerLabel: {
     position: 'absolute',
-    width: 120, height: 120,
+    width: 100, height: 100,
     alignItems: 'center', justifyContent: 'center',
   },
-  centerNum: { fontSize: 38, fontWeight: '900', letterSpacing: -1.5, lineHeight: 42 },
-  centerUnit: { fontSize: 11, fontWeight: '700', letterSpacing: 1, marginTop: -2 },
-  centerDivider: { width: 36, height: 1, marginTop: 6, marginBottom: 6 },
-  centerSub: { fontSize: 11, fontWeight: '700' },
-  centerTarget: { fontSize: 9, fontWeight: '600', marginTop: 1 },
+  // Bigger now that it's the only thing in the centre
+  centerNum: { fontSize: 44, fontWeight: '900', letterSpacing: -2, lineHeight: 48 },
+  centerUnit: { fontSize: 11, fontWeight: '700', letterSpacing: 1, marginTop: 2 },
   chipsRow: {
     marginTop: 22,
     flexDirection: 'row',
