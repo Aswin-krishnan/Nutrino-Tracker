@@ -8,15 +8,15 @@ interface Props {
   kcalTarget: number;
   proteinConsumed: number;
   proteinTarget: number;
-  waterConsumed: number;
-  waterTarget: number;
+  carbsConsumed: number;
+  carbsTarget: number;
   /** Display name (e.g. user's first name). Optional. */
   name?: string;
 }
 
 /**
  * Apple-Watch style hero: three concentric segmented progress rings showing
- * kcal (outer, blue), protein (mid, teal) and water (inner, amber). The
+ * kcal (outer, blue), protein (mid, teal) and carbs (inner, purple). The
  * center reads the kcal % to goal as a single big number.
  *
  * Designed to drop into the dashboard at the same vertical slot as the
@@ -27,8 +27,8 @@ export const RingsHero: React.FC<Props> = ({
   kcalTarget,
   proteinConsumed,
   proteinTarget,
-  waterConsumed,
-  waterTarget,
+  carbsConsumed,
+  carbsTarget,
   name,
 }) => {
   const { palette, theme } = usePalette();
@@ -37,7 +37,7 @@ export const RingsHero: React.FC<Props> = ({
 
   const kcalPct = kcalTarget > 0 ? kcalConsumed / kcalTarget : 0;
   const proteinPct = proteinTarget > 0 ? proteinConsumed / proteinTarget : 0;
-  const waterPct = waterTarget > 0 ? waterConsumed / waterTarget : 0;
+  const carbsPct = carbsTarget > 0 ? carbsConsumed / carbsTarget : 0;
 
   const kcalDisplay = Math.round(kcalPct * 100);
   const remaining = Math.max(0, Math.round(kcalTarget - kcalConsumed));
@@ -51,7 +51,7 @@ export const RingsHero: React.FC<Props> = ({
   // Ring colors map to the macros they represent
   const kcalColor = palette.primary;
   const proteinColor = '#14b8a6';
-  const waterColor = '#f59e0b';
+  const carbsColor = '#a855f7';
 
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
@@ -85,14 +85,14 @@ export const RingsHero: React.FC<Props> = ({
             />
           </View>
         </View>
-        {/* Inner: water */}
+        {/* Inner: carbs */}
         <View style={[styles.ringSlot, { width: 220, height: 220 }]}>
           <View style={{ position: 'absolute', left: 56, top: 56 }}>
             <AnimatedRing
-              progress={Math.min(1, waterPct)}
+              progress={Math.min(1, carbsPct)}
               size={108}
               stroke={10}
-              color={waterColor}
+              color={carbsColor}
               trackColor={trackInner}
             />
           </View>
@@ -132,10 +132,10 @@ export const RingsHero: React.FC<Props> = ({
           textSecondary={c.textSecondary}
         />
         <Chip
-          label="Water"
-          value={`${Math.round(waterConsumed)}`}
-          target={`${Math.round(waterTarget)}`}
-          color={waterColor}
+          label="Carbs"
+          value={`${Math.round(carbsConsumed)}g`}
+          target={`${Math.round(carbsTarget)}g`}
+          color={carbsColor}
           surface={c.surfaceMuted}
           border={c.border}
           textPrimary={c.textPrimary}

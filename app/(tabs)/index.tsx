@@ -713,8 +713,8 @@ export default function DashboardScreen() {
               kcalTarget={profile.targetCalories}
               proteinConsumed={log?.totalProtein || 0}
               proteinTarget={profile.macroSplit.protein}
-              waterConsumed={water}
-              waterTarget={targetWater}
+              carbsConsumed={log?.totalCarbs || 0}
+              carbsTarget={profile.macroSplit.carbs}
               name={displayName.split(' ')[0]}
             />
           </EntranceView>

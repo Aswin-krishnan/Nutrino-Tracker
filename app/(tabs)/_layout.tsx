@@ -77,6 +77,13 @@ export default function RootLayout() {
           tabBarIcon: ({ color, focused }) => <TabIcon name="bell" color={color} focused={focused} accent={palette.primary} />,
         }}
       />
+      <Tabs.Screen
+        name="studio"
+        options={{
+          title: 'Studio',
+          tabBarIcon: ({ color, focused }) => <TabIcon name="palette" color={color} focused={focused} accent={palette.primary} />,
+        }}
+      />
     </Tabs>
   );
 }

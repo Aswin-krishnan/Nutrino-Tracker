@@ -22,6 +22,7 @@ const TABS = [
   '/(tabs)/add-food',
   '/(tabs)/profile',
   '/(tabs)/reminders',
+  '/(tabs)/studio',
 ] as const;
 
 export function useSwipeBetweenTabs(currentIndex: number) {

@@ -641,60 +641,36 @@ export default function ProfileScreen() {
             </View>
           </Section>
 
-          {/* SETTINGS — visual only now */}
-          <Section label="SETTINGS" color={c.textSecondary}>
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>Dark mode</Text>
-                <Switch
-                  value={isDark}
-                  onValueChange={toggleTheme}
-                  trackColor={{ false: '#cbd5e1', true: palette.primary }}
-                  thumbColor={'#fff'}
-                />
+          {/* APPEARANCE — moved to the Studio tab. Profile now points users
+              to the new dedicated home for theming. */}
+          <Section label="APPEARANCE" color={c.textSecondary}>
+            <PressableScale
+              onPress={() => router.push('/(tabs)/studio')}
+              style={[styles.card, {
+                backgroundColor: c.surface,
+                borderColor: palette.primary + '40',
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: 16,
+              }]}
+            >
+              <View style={{
+                width: 40, height: 40, borderRadius: 10,
+                backgroundColor: palette.primary + '22',
+                justifyContent: 'center', alignItems: 'center',
+              }}>
+                <Ionicons name="color-palette" size={20} color={palette.primary} />
               </View>
-              <Divider color={c.border} />
-
-              <View style={styles.themeBlock}>
-                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>Theme</Text>
-                <Text style={[styles.themeDescription, { color: c.textMuted }]}>{palette.description}</Text>
-                <View style={styles.themeRow}>
-                  {PALETTE_LIST.map(id => {
-                    const p = palettes[id];
-                    const active = paletteId === id;
-                    return (
-                      <PressableScale
-                        key={id}
-                        onPress={() => setPaletteId(id)}
-                        style={[
-                          styles.themeCard,
-                          {
-                            borderColor: active ? p.primary : c.border,
-                            backgroundColor: active
-                              ? (isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc')
-                              : 'transparent',
-                          },
-                        ]}
-                      >
-                        <View style={styles.swatchRow}>
-                          {p.swatch.map((color, i) => (
-                            <View key={i} style={[styles.swatch, { backgroundColor: color, marginLeft: i === 0 ? 0 : -8, zIndex: 3 - i }]} />
-                          ))}
-                        </View>
-                        <Text style={[styles.themeName, { color: active ? p.primary : c.textPrimary }]} numberOfLines={1}>
-                          {p.name}
-                        </Text>
-                        {active && (
-                          <View style={[styles.themeActiveBadge, { backgroundColor: p.primary }]}>
-                            <FontAwesome5 name="check" size={8} color="#fff" />
-                          </View>
-                        )}
-                      </PressableScale>
-                    );
-                  })}
-                </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.rowLabel, { color: c.textPrimary, fontWeight: '900' }]}>
+                  Open Studio
+                </Text>
+                <Text style={[styles.themeDescription, { color: c.textSecondary, marginTop: 2 }]}>
+                  Theme · Dark mode · Dashboard style
+                </Text>
               </View>
-            </View>
+              <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
+            </PressableScale>
           </Section>
 
           {/* WEIGHT TRACKING */}
