@@ -1422,9 +1422,35 @@ export default function DashboardScreen() {
                   })}
                 </View>
 
-                <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: isDark?'rgba(59, 130, 246, 0.2)':'#eff6ff', padding: 15, borderRadius: 16, marginBottom: 15}}>
-                   <Text style={{flex: 1, fontSize: 14, fontWeight: '800', color: isDark? '#93c5fd' : '#1e3a8a'}}>Quantity ({editingFood.quantityUnit})</Text>
-                   <TextInput style={{backgroundColor: '#fff', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 10, fontSize: 18, fontWeight: '900', color: '#1e293b', width: 80, textAlign: 'center'}} keyboardType="numeric" value={tempQuantity} onChangeText={setTempQuantity} />
+                {/* Quantity row — palette-aware (was hardcoded Tailwind blue
+                    so it ignored Mango Sunset / Onyx / Forest Run / Indigo
+                    Pulse). Input also has explicit text + bg colors for both
+                    modes so the number isn't invisible against its own bg. */}
+                <View style={{
+                  flexDirection: 'row', alignItems: 'center',
+                  backgroundColor: isDark ? palette.primary + '26' : palette.primary + '14',
+                  padding: 15, borderRadius: 16, marginBottom: 15,
+                  borderWidth: 1, borderColor: palette.primary + '33',
+                }}>
+                  <Text style={{
+                    flex: 1, fontSize: 14, fontWeight: '800',
+                    color: isDark ? palette.primary : palette.primaryDark,
+                  }}>Quantity ({editingFood.quantityUnit})</Text>
+                  <TextInput
+                    style={{
+                      backgroundColor: isDark ? cardBg : '#fff',
+                      paddingVertical: 8, paddingHorizontal: 15,
+                      borderRadius: 10, fontSize: 18, fontWeight: '900',
+                      color: isDark ? textPrimary : palette.primaryDark,
+                      width: 80, textAlign: 'center',
+                      borderWidth: 1, borderColor: isDark ? borderColor : 'transparent',
+                    }}
+                    keyboardType="numeric"
+                    value={tempQuantity}
+                    onChangeText={setTempQuantity}
+                    selectTextOnFocus
+                    placeholderTextColor={textSecondary}
+                  />
                 </View>
 
                 <View style={styles.macroRow}>

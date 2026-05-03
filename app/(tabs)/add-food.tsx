@@ -631,7 +631,22 @@ export default function AddFoodScreen() {
                         </View>
                       )}
                     </View>
-                    <TextInput style={[styles.formulaInput, { color: isDark ? '#fff' : palette.primaryDark }]} keyboardType="numeric" value={multiplierVal} onChangeText={setMultiplierVal} selectTextOnFocus placeholderTextColor={textSecondary} />
+                    <TextInput
+                      style={[
+                        styles.formulaInput,
+                        {
+                          backgroundColor: isDark ? cardBg : '#fff',
+                          color: isDark ? textPrimary : palette.primaryDark,
+                          borderColor: isDark ? borderColor : 'transparent',
+                          borderWidth: isDark ? 1 : 0,
+                        },
+                      ]}
+                      keyboardType="numeric"
+                      value={multiplierVal}
+                      onChangeText={setMultiplierVal}
+                      selectTextOnFocus
+                      placeholderTextColor={textSecondary}
+                    />
                   </View>
                   <Text style={[styles.mathNote, {color: textSecondary}]}>Macros scale automatically from a {selectedTemplate.baseQuantity} {selectedTemplate.baseUnit} reference.</Text>
 

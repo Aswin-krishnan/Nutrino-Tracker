@@ -40,9 +40,16 @@ export default function RootLayout() {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    // Hide the OS native splash AS FAST AS POSSIBLE so the boring static
+    // logo shown by the OS gets replaced by our cinematic PremiumSplash
+    // immediately. The PremiumSplash is already mounted under the native
+    // splash via NavigationShell, so the moment we hide native, our
+    // animation takes over with no gap.
+    setIsReady(true);
+    SplashScreen.hideAsync().catch(() => {});
+
     const initApp = async () => {
       try {
-        // Setup Android Notification Channel
         if (Platform.OS === 'android') {
           await Notifications.setNotificationChannelAsync('default', {
             name: 'default',
@@ -53,64 +60,41 @@ export default function RootLayout() {
           });
         }
 
-        // OTA update check — silent. We download the new bundle in the
-        // background; it'll be picked up the next time the user opens the
-        // app, so we never interrupt their current session with a restart.
+        // OTA update check — silent, non-blocking.
         Updates.checkForUpdateAsync()
-          .then(update => {
-            if (update.isAvailable) {
-              return Updates.fetchUpdateAsync();
-            }
-          })
+          .then(update => { if (update.isAvailable) return Updates.fetchUpdateAsync(); })
           .catch(e => console.log('OTA check failed (non-fatal):', e?.message));
 
-        // We must set isReady = true first so that the navigator renders.
-        // Otherwise, router.replace will throw an error "Attempted to navigate before mounting the Root Layout component."
-        setIsReady(true);
-        
-        // Wait a tiny bit for the Stack to mount before navigating
+        // Routing — runs in the background while the cinematic animation
+        // plays. Wait one tick so the navigator is mounted before
+        // router.replace fires.
         setTimeout(async () => {
           const email = await getAuthState();
-
-          // Use segments directly for the initial run
           const atLoginScreen = segments[0] === 'login';
           const atOnboarding = segments[0] === 'onboarding';
 
           if (!email && !atLoginScreen) {
             router.replace('/login');
           } else if (email && atLoginScreen) {
-            // Logged in but no profile yet → onboard them; otherwise go to tabs.
             const profile = await getProfile();
             router.replace(profile ? '/(tabs)' : '/onboarding');
           } else if (email && !atOnboarding) {
-            // Already in the app — make sure first-time users get onboarding.
             const profile = await getProfile();
             if (!profile && segments[0] === '(tabs)') {
               router.replace('/onboarding');
             }
           }
+        }, 50);
 
-          await SplashScreen.hideAsync();
-
-          // Premium splash plays for ~2.4s of cinematic intro before fading
-          // out. The exit animation runs when we flip showAnimatedSplash to
-          // false; the splash component calls back when it's fully gone.
-          setTimeout(() => {
-            setShowAnimatedSplash(false);
-          }, 2400);
-        }, 100);
-
+        // Cinematic splash plays for ~2.4s, then exits.
+        setTimeout(() => setShowAnimatedSplash(false), 2400);
       } catch (e) {
         console.warn('initApp error:', e);
-        setIsReady(true);
-        await SplashScreen.hideAsync().catch(() => {});
         setShowAnimatedSplash(false);
       }
     };
 
-    setTimeout(() => {
-      initApp();
-    }, 150);
+    initApp();
 
     // Whenever Firebase Auth resolves (sign-in, app launch with cached token,
     // or token refresh), flush any locally-cached writes that never made it

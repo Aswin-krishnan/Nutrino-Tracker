@@ -598,22 +598,25 @@ export default function ProfileScreen() {
             </LinearGradient>
           </EntranceView>
 
-          {/* YOU */}
+          {/* YOU — premium polish: icon-led rows + BMI pill */}
           <Section label="YOU" color={c.textSecondary} accent={palette.primary}>
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <StatRow label="Name" value={name || 'Add your name'} onPress={() => setEditing('name')} c={c} />
+            <View style={[styles.cardPremium, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <StatRow label="Name"   value={name || 'Add your name'}            onPress={() => setEditing('name')}   c={c} icon="person"      accent={palette.primary} />
               <Divider color={c.border} />
-              <StatRow label="Weight" value={`${wNum || 0} kg`} onPress={() => setEditing('weight')} c={c} />
+              <StatRow label="Weight" value={`${wNum || 0} kg`}                  onPress={() => setEditing('weight')} c={c} icon="scale"       accent="#0ea5e9" />
               <Divider color={c.border} />
-              <StatRow label="Height" value={`${hNum || 0} cm`} onPress={() => setEditing('height')} c={c} />
+              <StatRow label="Height" value={`${hNum || 0} cm`}                  onPress={() => setEditing('height')} c={c} icon="resize"      accent="#a855f7" />
               <Divider color={c.border} />
-              <StatRow label="Age" value={`${aNum || 0} yrs`} onPress={() => setEditing('age')} c={c} />
+              <StatRow label="Age"    value={`${aNum || 0} yrs`}                 onPress={() => setEditing('age')}    c={c} icon="calendar"    accent="#f59e0b" />
               <Divider color={c.border} />
-              <StatRow label="Gender" value={gender === 'male' ? 'Male' : 'Female'} onPress={() => setEditing('gender')} c={c} />
+              <StatRow label="Gender" value={gender === 'male' ? 'Male' : 'Female'} onPress={() => setEditing('gender')} c={c} icon={gender === 'male' ? 'male' : 'female'} accent="#ec4899" />
               <Divider color={c.border} />
               <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.textSecondary }]}>BMI</Text>
-                <View style={[styles.bmiPill, { backgroundColor: bmiColor + '22' }]}>
+                <View style={[styles.rowIconWrap, { backgroundColor: bmiColor + '22' }]}>
+                  <Ionicons name="fitness" size={14} color={bmiColor} />
+                </View>
+                <Text style={[styles.rowLabel, { color: c.textSecondary, flex: 1 }]}>BMI</Text>
+                <View style={[styles.bmiPill, { backgroundColor: bmiColor + '22', borderColor: bmiColor + '40' }]}>
                   <Text style={[styles.bmiText, { color: bmiColor }]}>
                     {bmiVal > 0 ? `${bmiVal.toFixed(1)} · ${bmiCategory}` : '—'}
                   </Text>
@@ -622,27 +625,27 @@ export default function ProfileScreen() {
             </View>
           </Section>
 
-          {/* GOAL — water lives here now */}
+          {/* GOAL — premium polish: icon-led rows */}
           <Section label="GOAL" color={c.textSecondary} accent="#10b981">
-            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <StatRow label="Goal" value={GOAL_LABELS[goal]} onPress={() => setEditing('goal')} c={c} />
+            <View style={[styles.cardPremium, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <StatRow label="Goal"           value={GOAL_LABELS[goal]}                                                        onPress={() => setEditing('goal')}         c={c} icon="trophy"          accent="#10b981" />
               <Divider color={c.border} />
-              <StatRow label="Activity level" value={ACTIVITY_LABELS[activityLevel]} onPress={() => setEditing('activity')} c={c} />
+              <StatRow label="Activity level" value={ACTIVITY_LABELS[activityLevel]}                                            onPress={() => setEditing('activity')}     c={c} icon="walk"            accent="#3b82f6" />
               <Divider color={c.border} />
-              <StatRow label="Target weight" value={tgtW > 0 ? `${tgtW} kg` : 'Not set'} onPress={() => setEditing('targetWeight')} c={c} />
+              <StatRow label="Target weight"  value={tgtW > 0 ? `${tgtW} kg` : 'Not set'}                                       onPress={() => setEditing('targetWeight')} c={c} icon="speedometer"     accent="#0ea5e9" />
               <Divider color={c.border} />
-              <StatRow label="Reach by" value={formatDate(targetDate)} onPress={() => setEditing('targetDate')} c={c} />
+              <StatRow label="Reach by"       value={formatDate(targetDate)}                                                    onPress={() => setEditing('targetDate')}   c={c} icon="flag"            accent="#a855f7" />
               <Divider color={c.border} />
               <StatRow
                 label="Daily kcal"
                 value={`${displayedTargetKcal} kcal${calc.smart ? ' · auto' : ''}`}
                 onPress={() => setEditing('targetKcal')}
-                c={c}
+                c={c} icon="flame" accent="#f97316"
               />
               <Divider color={c.border} />
-              <StatRow label="Water goal" value={`${waterGoal} glasses · ${glassSizeMl} ml each`} onPress={() => setEditing('waterGoal')} c={c} />
+              <StatRow label="Water goal"     value={`${waterGoal} glasses · ${glassSizeMl} ml each`}                            onPress={() => setEditing('waterGoal')}    c={c} icon="water"           accent="#0ea5e9" />
               <Divider color={c.border} />
-              <StatRow label="Glass size" value={`${glassSizeMl} ml`} onPress={() => setEditing('glassSize')} c={c} />
+              <StatRow label="Glass size"     value={`${glassSizeMl} ml`}                                                       onPress={() => setEditing('glassSize')}    c={c} icon="beaker"          accent="#14b8a6" />
               <Divider color={c.border} />
               <StatRow
                 label="Macro split"
@@ -655,7 +658,7 @@ export default function ProfileScreen() {
                   : 'Auto'
                 }
                 onPress={() => setEditing('macroPreset')}
-                c={c}
+                c={c} icon="pie-chart" accent="#ec4899"
               />
             </View>
           </Section>
@@ -816,10 +819,17 @@ const Section: React.FC<{ label: string; color: string; accent?: string; childre
 
 const StatRow: React.FC<{
   label: string; value: string; onPress: () => void;
-  c: { textPrimary: string; textSecondary: string; textMuted: string };
-}> = ({ label, value, onPress, c }) => (
+  c: { textPrimary: string; textSecondary: string; textMuted: string; surfaceMuted?: string };
+  icon?: keyof typeof Ionicons.glyphMap;
+  accent?: string;
+}> = ({ label, value, onPress, c, icon, accent }) => (
   <PressableScale onPress={onPress} style={styles.row}>
-    <Text style={[styles.rowLabel, { color: c.textSecondary }]}>{label}</Text>
+    {icon && (
+      <View style={[styles.rowIconWrap, { backgroundColor: (accent || c.textSecondary) + '1f' }]}>
+        <Ionicons name={icon} size={14} color={accent || c.textSecondary} />
+      </View>
+    )}
+    <Text style={[styles.rowLabel, { color: c.textSecondary, flex: 1 }]}>{label}</Text>
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Text style={[styles.rowValue, { color: c.textPrimary }]} numberOfLines={1}>{value}</Text>
       <Ionicons name="chevron-forward" size={16} color={c.textMuted} style={{ marginLeft: 6 }} />
@@ -912,12 +922,24 @@ const styles = StyleSheet.create({
   sectionLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginLeft: 4 },
   sectionAccentDot: { width: 4, height: 4, borderRadius: 2, marginRight: 8 },
   card: { borderRadius: 18, paddingVertical: 4, borderWidth: 1 },
+  // Premium variant — slightly larger radius and a subtle shadow so the
+  // YOU + GOAL sections feel elevated above the page background.
+  cardPremium: {
+    borderRadius: 20, paddingVertical: 6, borderWidth: 1,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07, shadowRadius: 14, elevation: 3,
+  },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
+  rowIconWrap: {
+    width: 28, height: 28, borderRadius: 9,
+    justifyContent: 'center', alignItems: 'center',
+    marginRight: 12,
+  },
   rowLabel: { fontSize: 13, fontWeight: '600' },
   rowValue: { fontSize: 14, fontWeight: '700' },
 
-  bmiPill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
-  bmiText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3 },
+  bmiPill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, borderWidth: 0.6 },
+  bmiText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
 
   themeBlock: { paddingHorizontal: 16, paddingVertical: 14 },
   themeDescription: { fontSize: 11, fontWeight: '500', marginTop: 2, marginBottom: 12 },
