@@ -9,7 +9,7 @@ import { sendPasswordResetEmail, signOut, deleteUser } from 'firebase/auth';
 import { collection, doc, deleteDoc, getDocs } from 'firebase/firestore';
 
 import { auth, db } from '../src/config/firebase';
-import { getAuthState, clearAllLocalData } from '../src/utils/storage';
+import { getAuthState, clearAllLocalData, forceCloudSync } from '../src/utils/storage';
 import { usePalette } from '../src/context/ThemeContext';
 import { APP_VERSION } from '../src/utils/version';
 import { PressableScale } from '../src/components/PressableScale';
@@ -29,6 +29,8 @@ export default function AccountScreen() {
   const [isResetting, setIsResetting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isWiping, setIsWiping] = useState(false);
   const [exportVisible, setExportVisible] = useState(false);
   const [exportData, setExportData] = useState('');
 
@@ -152,10 +154,16 @@ export default function AccountScreen() {
     }
   };
 
+  /**
+   * Sign out — non-destructive. Local data is preserved so that re-login
+   * is fast and offline-capable. If the user wants to wipe the local cache
+   * (e.g., handing the phone to someone else), they use the separate
+   * "Wipe local data" action below.
+   */
   const handleSignOut = () => {
     Alert.alert(
       'Sign out?',
-      'You can sign back in anytime. Your data stays in the cloud.',
+      'You can sign back in anytime. Your local data stays on this device for fast re-login.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -164,10 +172,70 @@ export default function AccountScreen() {
           onPress: async () => {
             try {
               await signOut(auth);
-              await clearAllLocalData();
               router.replace('/login');
             } catch (e: any) {
               Alert.alert('Sign-out failed', e.message || 'Try again.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  /**
+   * Push every locally-cached document to Firestore. Useful when cloud
+   * sync was failing in the background — gives the user explicit
+   * confirmation that everything is backed up.
+   */
+  const handleForceCloudSync = async () => {
+    if (isSyncing) return;
+    setIsSyncing(true);
+    try {
+      const result = await forceCloudSync();
+      if (!result.signedIn) {
+        Alert.alert('Not signed in', 'Sign in first, then try syncing.');
+      } else if (result.failed > 0) {
+        Alert.alert(
+          'Sync partially failed',
+          `Uploaded ${result.synced} item(s); ${result.failed} failed. This usually means your Firestore Security Rules aren't deployed yet. Run \`firebase deploy --only firestore:rules\` from your Mac.`
+        );
+      } else {
+        Alert.alert('All synced', `${result.synced} item(s) uploaded to the cloud.`);
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  /**
+   * Wipe everything in the local AsyncStorage cache. Stays signed in. Useful
+   * when handing the phone to someone else, or if you want to test the
+   * cold-start cloud-restore path.
+   *
+   * Two-step confirmation because it's destructive.
+   */
+  const handleWipeLocal = () => {
+    Alert.alert(
+      'Wipe local data?',
+      'Deletes everything stored on this device. If your data is backed up to the cloud, it will be re-downloaded on next launch. If it is NOT backed up, it will be permanently lost.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Force sync first',
+          onPress: async () => {
+            await handleForceCloudSync();
+          },
+        },
+        {
+          text: 'Wipe anyway',
+          style: 'destructive',
+          onPress: async () => {
+            setIsWiping(true);
+            try {
+              await clearAllLocalData();
+              Alert.alert('Wiped', 'Local cache cleared. Pull-to-refresh on the dashboard to re-download from cloud.');
+            } finally {
+              setIsWiping(false);
             }
           },
         },
@@ -213,6 +281,19 @@ export default function AccountScreen() {
         {/* DATA */}
         <Text style={[styles.sectionLabel, { color: c.textSecondary }]}>DATA</Text>
         <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <PressableScale onPress={handleForceCloudSync} disabled={isSyncing} style={styles.actionRow}>
+            <View style={[styles.actionIcon, { backgroundColor: palette.primary + '22' }]}>
+              <Ionicons name="cloud-upload-outline" size={16} color={palette.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.actionText, { color: c.textPrimary }]}>Force cloud sync</Text>
+              <Text style={[styles.actionSub, { color: c.textMuted }]}>Pushes all local data to Firestore now</Text>
+            </View>
+            {isSyncing
+              ? <ActivityIndicator size="small" color={palette.primary} />
+              : <Ionicons name="chevron-forward" size={18} color={c.textMuted} />}
+          </PressableScale>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
           <PressableScale onPress={handleExport} disabled={isExporting} style={styles.actionRow}>
             <View style={[styles.actionIcon, { backgroundColor: palette.primary + '22' }]}>
               <Ionicons name="download-outline" size={16} color={palette.primary} />
@@ -220,6 +301,19 @@ export default function AccountScreen() {
             <Text style={[styles.actionText, { color: c.textPrimary }]}>Export my data</Text>
             {isExporting
               ? <ActivityIndicator size="small" color={palette.primary} />
+              : <Ionicons name="chevron-forward" size={18} color={c.textMuted} />}
+          </PressableScale>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
+          <PressableScale onPress={handleWipeLocal} disabled={isWiping} style={styles.actionRow}>
+            <View style={[styles.actionIcon, { backgroundColor: '#f59e0b22' }]}>
+              <Ionicons name="layers-outline" size={16} color="#f59e0b" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.actionText, { color: c.textPrimary }]}>Wipe local data</Text>
+              <Text style={[styles.actionSub, { color: c.textMuted }]}>Clears this device's cache. Cloud copy is kept.</Text>
+            </View>
+            {isWiping
+              ? <ActivityIndicator size="small" color="#f59e0b" />
               : <Ionicons name="chevron-forward" size={18} color={c.textMuted} />}
           </PressableScale>
           <View style={[styles.divider, { backgroundColor: c.border }]} />
@@ -288,6 +382,7 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14 },
   actionIcon: { width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   actionText: { flex: 1, fontSize: 15, fontWeight: '700' },
+  actionSub: { fontSize: 11, fontWeight: '500', marginTop: 2 },
 
   signOutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 14, paddingVertical: 14, marginTop: 4 },
   signOutText: { color: '#ef4444', fontWeight: '800', fontSize: 14 },

@@ -80,11 +80,12 @@ export const clearAuthState = async (): Promise<void> => {
 };
 
 /**
- * Wipe all locally cached Nutrino data. Use on sign-out so the next user on
- * this device doesn't see the previous user's profile, daily logs, custom
- * foods, or settings until cloud sync overwrites them.
+ * Wipe all locally cached Nutrino data. Used when the user explicitly asks
+ * for "wipe local data" or when a different account logs in on this device.
  *
- * Removes every AsyncStorage key starting with `@nutrino_`.
+ * NOTE: this is destructive. If cloud sync was failing silently, the data
+ * here is the only copy. Always call `forceCloudSync` first when you're not
+ * sure, and ask the user to confirm.
  */
 export const clearAllLocalData = async (): Promise<void> => {
   try {
@@ -96,6 +97,74 @@ export const clearAllLocalData = async (): Promise<void> => {
   } catch (e) {
     console.error('Failed to clear local data', e);
   }
+};
+
+/**
+ * Push every locally-cached document to Firestore. Surfaces the actual
+ * outcome (counts of synced items, any errors) so the user can verify their
+ * data is backed up before doing anything risky like signing out.
+ *
+ * Reads only AsyncStorage — does not pull anything from Firestore.
+ */
+export const forceCloudSync = async (): Promise<{
+  synced: number;
+  failed: number;
+  signedIn: boolean;
+}> => {
+  if (!auth.currentUser) {
+    return { synced: 0, failed: 0, signedIn: false };
+  }
+  const uid = auth.currentUser.uid;
+  let synced = 0;
+  let failed = 0;
+  const tryWrite = async (path: { col?: string; doc: string[] }, data: any) => {
+    try {
+      const ref = doc(db, 'users', uid, ...(path.col ? [path.col, ...path.doc] : path.doc));
+      await setDoc(ref, data, { merge: true });
+      synced++;
+    } catch (e) {
+      console.error('forceCloudSync write failed', path, e);
+      failed++;
+    }
+  };
+  try {
+    // Profile
+    const profileV = await AsyncStorage.getItem(PROFILE_KEY);
+    if (profileV) {
+      await tryWrite({ doc: ['data', 'profile'] }, JSON.parse(profileV));
+    }
+    // Daily logs (every @nutrino_logs_YYYY-MM-DD)
+    const allKeys = await AsyncStorage.getAllKeys();
+    const logKeys = allKeys.filter(k => k.startsWith(LOGS_KEY));
+    for (const k of logKeys) {
+      const v = await AsyncStorage.getItem(k);
+      if (!v) continue;
+      const date = k.substring(LOGS_KEY.length);
+      await tryWrite({ doc: ['logs', date] }, JSON.parse(v));
+    }
+    // Custom foods
+    const customV = await AsyncStorage.getItem(CUSTOM_FOODS_KEY);
+    if (customV) {
+      const list = JSON.parse(customV) as CustomFoodTemplate[];
+      for (const t of list) {
+        await tryWrite({ doc: ['custom_foods', t.id] }, t);
+      }
+    }
+    // Weight history (one doc per date)
+    const weightsV = await AsyncStorage.getItem(WEIGHTS_KEY);
+    if (weightsV) {
+      const entries = JSON.parse(weightsV) as WeightEntry[];
+      for (const e of entries) {
+        await tryWrite({ doc: ['weights', e.date] }, e);
+      }
+    }
+    if (failed === 0) {
+      await recordSyncSuccess();
+    }
+  } catch (e) {
+    console.error('forceCloudSync top-level error', e);
+  }
+  return { synced, failed, signedIn: true };
 };
 
 // Profile Data

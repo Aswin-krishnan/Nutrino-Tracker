@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image, ScrollView, Animated, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import { saveAuthState } from '../src/utils/storage';
+import { saveAuthState, getAuthState, clearAllLocalData } from '../src/utils/storage';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -147,6 +147,14 @@ export default function LoginScreen() {
           setLoading(false);
           return;
         }
+      }
+      // If a different account previously used this device, clear the
+      // stale local cache so we don't leak the previous user's data.
+      // Same-account re-login keeps the cache (fast + offline-capable).
+      const previousEmail = await getAuthState();
+      const cleanEmail = email.trim().toLowerCase();
+      if (previousEmail && previousEmail.toLowerCase() !== cleanEmail) {
+        await clearAllLocalData();
       }
       await saveAuthState(email.trim());
       router.replace('/(tabs)');
