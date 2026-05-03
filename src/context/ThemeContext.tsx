@@ -5,6 +5,13 @@ import * as SystemUI from 'expo-system-ui';
 import { Palette, PaletteId, palettes, DEFAULT_PALETTE_ID, colorsFor, PaletteMode } from '../theme/tokens';
 
 export type ThemeType = 'light' | 'dark';
+/**
+ * Dashboard hero style. The classic style (legacy) shows a horizontal kcal
+ * progress bar and macro chip row. The "rings" style shows three concentric
+ * Apple-Watch-style rings (kcal/protein/water) with a center percentage.
+ * Both feature parity — same data, different presentation.
+ */
+export type DashboardStyle = 'classic' | 'rings';
 
 interface ThemeContextProps {
   theme: ThemeType;
@@ -14,6 +21,8 @@ interface ThemeContextProps {
   palette: Palette;
   /** The active palette's surface tones for the current theme. */
   colors: PaletteMode;
+  dashboardStyle: DashboardStyle;
+  setDashboardStyle: (s: DashboardStyle) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextProps>({
@@ -23,22 +32,27 @@ export const ThemeContext = createContext<ThemeContextProps>({
   setPaletteId: () => {},
   palette: palettes[DEFAULT_PALETTE_ID],
   colors: palettes[DEFAULT_PALETTE_ID].dark,
+  dashboardStyle: 'classic',
+  setDashboardStyle: () => {},
 });
 
 const PALETTE_KEY = '@nutrino_palette';
 const THEME_KEY = '@nutrino_theme';
+const DASHBOARD_STYLE_KEY = '@nutrino_dashboard_style';
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const systemColorScheme = useColorScheme();
   const [theme, setTheme] = useState<ThemeType>('dark');
   const [paletteId, setPaletteIdState] = useState<PaletteId>(DEFAULT_PALETTE_ID);
+  const [dashboardStyle, setDashboardStyleState] = useState<DashboardStyle>('classic');
 
-  // Restore saved theme + palette on mount
+  // Restore saved theme + palette + dashboard style on mount
   useEffect(() => {
     (async () => {
-      const [savedTheme, savedPalette] = await Promise.all([
+      const [savedTheme, savedPalette, savedStyle] = await Promise.all([
         AsyncStorage.getItem(THEME_KEY),
         AsyncStorage.getItem(PALETTE_KEY),
+        AsyncStorage.getItem(DASHBOARD_STYLE_KEY),
       ]);
       if (savedTheme === 'light' || savedTheme === 'dark') {
         setTheme(savedTheme);
@@ -47,6 +61,9 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
       }
       if (savedPalette && savedPalette in palettes) {
         setPaletteIdState(savedPalette as PaletteId);
+      }
+      if (savedStyle === 'classic' || savedStyle === 'rings') {
+        setDashboardStyleState(savedStyle);
       }
     })();
   }, []);
@@ -71,11 +88,16 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     AsyncStorage.setItem(PALETTE_KEY, id).catch(() => {});
   };
 
+  const setDashboardStyle = (s: DashboardStyle) => {
+    setDashboardStyleState(s);
+    AsyncStorage.setItem(DASHBOARD_STYLE_KEY, s).catch(() => {});
+  };
+
   const value = useMemo<ThemeContextProps>(() => {
     const palette = palettes[paletteId];
     const colors = palette[theme];
-    return { theme, toggleTheme, paletteId, setPaletteId, palette, colors };
-  }, [theme, paletteId]);
+    return { theme, toggleTheme, paletteId, setPaletteId, palette, colors, dashboardStyle, setDashboardStyle };
+  }, [theme, paletteId, dashboardStyle]);
 
   return (
     <ThemeContext.Provider value={value}>

@@ -53,6 +53,11 @@ export default function RemindersScreen() {
   const [waterEnd, setWaterEnd] = useState(DEFAULT_WATER_END);
   const [activePicker, setActivePicker] = useState<MealKey | 'water_start' | 'water_end' | null>(null);
   const [permStatus, setPermStatus] = useState<'granted' | 'denied' | 'undetermined' | 'checking'>('checking');
+  // ── New reminder features ────────────────────────────────────────────
+  const [weighInEnabled, setWeighInEnabled] = useState(false);   // weekly weigh-in (Sun 8am)
+  const [recapEnabled, setRecapEnabled] = useState(false);        // nightly recap (10pm)
+  const [mealPrepEnabled, setMealPrepEnabled] = useState(false);  // meal-prep nudge (Sun 4pm)
+  const [proteinNudgeEnabled, setProteinNudgeEnabled] = useState(false); // 7pm protein-pace nudge
   const insets = useSafeAreaInsets();
   const swipeHandlers = useSwipeBetweenTabs(3); // Reminders = tab 3
 
@@ -67,6 +72,110 @@ export default function RemindersScreen() {
     if (s.mealTimes) setMealTimes({ ...DEFAULT_MEAL_TIMES, ...s.mealTimes });
     if (typeof s.waterStart === 'number') setWaterStart(s.waterStart);
     if (typeof s.waterEnd === 'number') setWaterEnd(s.waterEnd);
+    if (s.weighInEnabled !== undefined) setWeighInEnabled(s.weighInEnabled);
+    if (s.recapEnabled !== undefined) setRecapEnabled(s.recapEnabled);
+    if (s.mealPrepEnabled !== undefined) setMealPrepEnabled(s.mealPrepEnabled);
+    if (s.proteinNudgeEnabled !== undefined) setProteinNudgeEnabled(s.proteinNudgeEnabled);
+  };
+
+  // ───────── New reminder toggles ─────────
+
+  /** Weekly weigh-in nudge — Sunday 8:00 AM. */
+  const toggleWeighIn = async (val: boolean) => {
+    setWeighInEnabled(val);
+    await persist({ weighInEnabled: val });
+    const ID = 'weekly_weigh_in';
+    await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (val) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: ID,
+        content: {
+          title: 'Weekly weigh-in ⚖️',
+          body: 'Step on the scale and log it — track your trend.',
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+          weekday: 1, // Sunday in expo-notifications (1 = Sunday)
+          hour: 8, minute: 0,
+        } as any,
+      });
+    }
+  };
+
+  /** Nightly recap nudge — daily 9:30 PM. */
+  const toggleRecap = async (val: boolean) => {
+    setRecapEnabled(val);
+    await persist({ recapEnabled: val });
+    const ID = 'nightly_recap';
+    await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (val) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: ID,
+        content: {
+          title: "Today's recap 📊",
+          body: 'See how your day went — open Nutrino for the full breakdown.',
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: 21, minute: 30,
+        } as any,
+      });
+    }
+  };
+
+  /** Meal-prep day nudge — Sunday 4:00 PM. */
+  const toggleMealPrep = async (val: boolean) => {
+    setMealPrepEnabled(val);
+    await persist({ mealPrepEnabled: val });
+    const ID = 'meal_prep_day';
+    await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (val) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: ID,
+        content: {
+          title: 'Meal prep time 🥘',
+          body: "Set future-you up for a strong week. Cook now, win Monday.",
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+          weekday: 1, // Sunday
+          hour: 16, minute: 0,
+        } as any,
+      });
+    }
+  };
+
+  /** Protein-pace nudge — daily 7:00 PM. */
+  const toggleProteinNudge = async (val: boolean) => {
+    setProteinNudgeEnabled(val);
+    await persist({ proteinNudgeEnabled: val });
+    const ID = 'protein_pace';
+    await Notifications.cancelScheduledNotificationAsync(ID).catch(() => {});
+    if (val) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: ID,
+        content: {
+          title: 'Protein check 💪',
+          body: "How's your protein looking? Hit your target before bed.",
+          sound: true,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          channelId: 'default',
+        } as any,
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: 19, minute: 0,
+        } as any,
+      });
+    }
   };
 
   const checkPermissionStatus = async () => {
@@ -283,8 +392,12 @@ export default function RemindersScreen() {
     if (mealsEnabled) n += 3;                                         // breakfast / lunch / dinner
     if (waterEnabled) n += Math.max(1, waterEnd - waterStart + 1);     // hourly count
     if (streakAlertEnabled) n += 1;
-    return n;
-  }, [mealsEnabled, waterEnabled, streakAlertEnabled, waterStart, waterEnd]);
+    if (recapEnabled) n += 1;
+    if (proteinNudgeEnabled) n += 1;
+    if (weighInEnabled) n += 1 / 7;     // weekly → fractional daily
+    if (mealPrepEnabled) n += 1 / 7;
+    return Math.round(n);
+  }, [mealsEnabled, waterEnabled, streakAlertEnabled, waterStart, waterEnd, recapEnabled, proteinNudgeEnabled, weighInEnabled, mealPrepEnabled]);
 
   const waterHours = Math.max(0, waterEnd - waterStart + 1);
   const totalActiveCategories = (mealsEnabled ? 1 : 0) + (waterEnabled ? 1 : 0) + (streakAlertEnabled ? 1 : 0);
@@ -480,6 +593,93 @@ export default function RemindersScreen() {
                 thumbColor={streakAlertEnabled ? '#f97316' : (isDark ? '#94a3b8' : '#fff')}
                 ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}
               />
+            </View>
+          </View>
+        </EntranceView>
+
+        {/* ───────── Section: HABITS ───────── */}
+        <Text style={[styles.sectionLabel, { color: textSecondary, marginTop: 26 }]}>HABITS</Text>
+
+        {/* Nightly recap */}
+        <EntranceView delay={170}>
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: recapEnabled ? 4 : 1, borderLeftColor: recapEnabled ? '#a855f7' : borderColor, marginBottom: 12}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(168,85,247,0.2)' : '#ede9fe'}]}>
+                  <Ionicons name="moon" size={16} color={'#a855f7'} />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Nightly recap</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily 9:30 PM — see how today went</Text>
+                </View>
+              </View>
+              <Switch value={recapEnabled} onValueChange={toggleRecap}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#c4b5fd' }}
+                thumbColor={recapEnabled ? '#a855f7' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'} />
+            </View>
+          </View>
+        </EntranceView>
+
+        {/* Protein-pace nudge */}
+        <EntranceView delay={185}>
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: proteinNudgeEnabled ? 4 : 1, borderLeftColor: proteinNudgeEnabled ? '#14b8a6' : borderColor, marginBottom: 12}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(20,184,166,0.2)' : '#ccfbf1'}]}>
+                  <FontAwesome5 name="dumbbell" size={14} color={'#14b8a6'} />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Protein check-in</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily 7 PM — hit your protein before bed</Text>
+                </View>
+              </View>
+              <Switch value={proteinNudgeEnabled} onValueChange={toggleProteinNudge}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#5eead4' }}
+                thumbColor={proteinNudgeEnabled ? '#14b8a6' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'} />
+            </View>
+          </View>
+        </EntranceView>
+
+        {/* Weekly weigh-in */}
+        <EntranceView delay={200}>
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: weighInEnabled ? 4 : 1, borderLeftColor: weighInEnabled ? '#0ea5e9' : borderColor, marginBottom: 12}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(14,165,233,0.2)' : '#e0f2fe'}]}>
+                  <FontAwesome5 name="weight" size={14} color={'#0ea5e9'} />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Weekly weigh-in</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>Sunday 8 AM — track your weekly trend</Text>
+                </View>
+              </View>
+              <Switch value={weighInEnabled} onValueChange={toggleWeighIn}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#7dd3fc' }}
+                thumbColor={weighInEnabled ? '#0ea5e9' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'} />
+            </View>
+          </View>
+        </EntranceView>
+
+        {/* Meal-prep day */}
+        <EntranceView delay={215}>
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: mealPrepEnabled ? 4 : 1, borderLeftColor: mealPrepEnabled ? '#84cc16' : borderColor}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(132,204,22,0.2)' : '#ecfccb'}]}>
+                  <FontAwesome5 name="utensil-spoon" size={14} color={'#65a30d'} />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Meal-prep Sunday</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>Sunday 4 PM — set your week up for success</Text>
+                </View>
+              </View>
+              <Switch value={mealPrepEnabled} onValueChange={toggleMealPrep}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#bef264' }}
+                thumbColor={mealPrepEnabled ? '#65a30d' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'} />
             </View>
           </View>
         </EntranceView>

@@ -22,6 +22,8 @@ import { FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
+import { RingsHero } from '../../src/components/RingsHero';
+import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { APP_VERSION } from '../../src/utils/version';
@@ -29,7 +31,7 @@ import { APP_VERSION } from '../../src/utils/version';
 const { width } = Dimensions.get('window');
 
 export default function DashboardScreen() {
-  const { theme } = useContext(ThemeContext);
+  const { theme, dashboardStyle } = useContext(ThemeContext);
   const { palette } = usePalette();
   const isDark = theme === 'dark';
 
@@ -701,6 +703,22 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         )}
 
+        {/* Hero: switches between Classic gradient bar (default) and animated
+            Rings style based on the user's setting in Settings. Both show the
+            same data — different presentations. */}
+        {dashboardStyle === 'rings' ? (
+          <EntranceView delay={60}>
+            <RingsHero
+              kcalConsumed={consumedCal}
+              kcalTarget={profile.targetCalories}
+              proteinConsumed={log?.totalProtein || 0}
+              proteinTarget={profile.macroSplit.protein}
+              waterConsumed={water}
+              waterTarget={targetWater}
+              name={displayName.split(' ')[0]}
+            />
+          </EntranceView>
+        ) : (
         <EntranceView delay={60}>
           <Animated.View style={{ transform: [{ scale: heroPulse }] }}>
             <LinearGradient
@@ -772,6 +790,7 @@ export default function DashboardScreen() {
             </LinearGradient>
           </Animated.View>
         </EntranceView>
+        )}
 
         {/* 7-day mini summary — only shown when viewing today */}
         {weekKcal.length === 7 && currentDate.toDateString() === new Date().toDateString() && (
@@ -1206,32 +1225,15 @@ export default function DashboardScreen() {
         </PressableScale>
       )}
 
-      {/* Streak-milestone celebration card — animates in once per crossed
-          threshold (7d / 30d / 100d / 365d). Tap to dismiss. */}
-      {milestoneJustHit !== null && (
-        <Pressable
-          onPress={() => setMilestoneJustHit(null)}
-          style={styles.milestoneOverlay}
-        >
-          <EntranceView duration={420} offsetY={-30}>
-            <LinearGradient
-              colors={[palette.streak, palette.primary]}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-              style={styles.milestoneCard}
-            >
-              <FontAwesome5 name="fire" size={36} color="#fff" solid />
-              <Text style={styles.milestoneTitle}>{milestoneJustHit}-day streak!</Text>
-              <Text style={styles.milestoneSub}>
-                {milestoneJustHit === 7   ? 'Full week of hitting your target. Keep it going.'
-               : milestoneJustHit === 30  ? 'A whole month. This is becoming a habit.'
-               : milestoneJustHit === 100 ? '100 days. You\'re elite at this point.'
-               : 'A full year of consistency. Incredible.'}
-              </Text>
-              <Text style={styles.milestoneTap}>Tap to dismiss</Text>
-            </LinearGradient>
-          </EntranceView>
-        </Pressable>
-      )}
+      {/* Confetti milestone celebration — fires once per crossed streak
+          threshold (7d / 30d / 100d / 365d). Replaces the legacy gradient
+          card with a full-screen particle shower + trophy badge. */}
+      <MilestoneCelebration
+        visible={milestoneJustHit !== null}
+        milestone={milestoneJustHit ?? 0}
+        kind="streak"
+        onClose={() => setMilestoneJustHit(null)}
+      />
 
       {/* "Save as meal template" modal */}
       {savingMealKey && (

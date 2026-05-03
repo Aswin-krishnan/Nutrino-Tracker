@@ -493,7 +493,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
                 </View>
               </View>
-              <PressableScale onPress={() => router.push('/account')} style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <PressableScale onPress={() => router.push('/settings')} style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}>
                 <Ionicons name="settings-outline" size={20} color={c.textPrimary} />
               </PressableScale>
             </View>

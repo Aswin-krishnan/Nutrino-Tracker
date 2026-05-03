@@ -9,6 +9,7 @@ import { getRecentDateStrings } from '../src/utils/date';
 import { DailyLog, UserProfile, FoodItem, WeightEntry } from '../src/types';
 import { usePalette } from '../src/context/ThemeContext';
 import { PressableScale } from '../src/components/PressableScale';
+import { HeatMapCalendar, HeatMapDay } from '../src/components/HeatMapCalendar';
 
 /**
  * Read-only insights view. Pure local-cache reads — never touches Firestore,
@@ -24,6 +25,7 @@ export default function InsightsScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [logs, setLogs] = useState<(DailyLog | null)[]>([]);
   const [weights, setWeights] = useState<WeightEntry[]>([]);
+  const [heatMapDays, setHeatMapDays] = useState<HeatMapDay[]>([]);
 
   useEffect(() => {
     // Guard against setting state after the user navigates away mid-load
@@ -41,6 +43,15 @@ export default function InsightsScreen() {
         const ls = await Promise.all(dates.map(d => getDailyLog(d)));
         if (!alive) return;
         setLogs(ls);
+
+        // Heat map: pull a year of data (oldest first). Reuses local cache —
+        // most of these will be null fast paths.
+        const yearDates = getRecentDateStrings(365);
+        const yearLogs = await Promise.all(yearDates.map(d => getDailyLog(d)));
+        if (!alive) return;
+        // getRecentDateStrings returns newest-first; reverse for chronological.
+        const chrono = yearDates.map((d, i) => ({ date: d, kcal: yearLogs[i]?.totalCalories ?? 0 })).reverse();
+        setHeatMapDays(chrono);
       } catch (e) {
         console.warn('Insights load failed:', e);
       } finally {
@@ -138,6 +149,12 @@ export default function InsightsScreen() {
             />
           )}
         </View>
+
+        {/* Year heat map — drops in above the 30-day trend so the user gets
+            a big-picture overview before zooming into the recent month. */}
+        {heatMapDays.length > 0 && (
+          <HeatMapCalendar days={heatMapDays} target={target} />
+        )}
 
         {/* 30-day kcal chart */}
         <Text style={[styles.sectionLabel, { color: c.textSecondary }]}>30-DAY CALORIE TREND</Text>
