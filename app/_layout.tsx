@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NutrinoAlertHost } from '../src/components/NutrinoAlert';
+import { PremiumSplash } from '../src/components/PremiumSplash';
 
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -90,24 +91,13 @@ export default function RootLayout() {
           }
 
           await SplashScreen.hideAsync();
-          
-          Animated.parallel([
-            Animated.timing(fadeAnim, {
-              toValue: 0,
-              duration: 800,
-              useNativeDriver: true,
-              delay: 300,
-            }),
-            Animated.timing(scaleAnim, {
-              toValue: 2.5,
-              duration: 1000,
-              useNativeDriver: true,
-              easing: Easing.out(Easing.exp),
-              delay: 300,
-            })
-          ]).start(() => {
+
+          // Premium splash plays for ~2.4s of cinematic intro before fading
+          // out. The exit animation runs when we flip showAnimatedSplash to
+          // false; the splash component calls back when it's fully gone.
+          setTimeout(() => {
             setShowAnimatedSplash(false);
-          });
+          }, 2400);
         }, 100);
 
       } catch (e) {
@@ -169,8 +159,6 @@ export default function RootLayout() {
  */
 function NavigationShell({
   showAnimatedSplash,
-  fadeAnim,
-  scaleAnim,
 }: {
   showAnimatedSplash: boolean;
   fadeAnim: Animated.Value;
@@ -178,6 +166,7 @@ function NavigationShell({
 }) {
   const { palette, theme } = usePalette();
   const navBg = palette[theme].background[0];
+  const [splashMounted, setSplashMounted] = React.useState(true);
   return (
     <View style={{ flex: 1, backgroundColor: navBg }}>
       <StatusBar style={theme === 'dark' ? 'light' : 'dark'} backgroundColor="transparent" translucent={true} />
@@ -190,13 +179,15 @@ function NavigationShell({
         }}
       />
 
-      {showAnimatedSplash && (
-        <Animated.View style={[styles.splashContainer, { opacity: fadeAnim }]} pointerEvents="none">
-          <Animated.Image
-            source={require('../assets/splash-icon.png')}
-            style={[styles.splashImage, { transform: [{ scale: scaleAnim }] }]}
-          />
-        </Animated.View>
+      {/* Cinematic premium splash — multi-layer Animated sequence. Plays its
+          intro on mount, then plays an exit when `visible` flips false. The
+          component invokes onFinish once the exit animation is fully done so
+          we can unmount the layer cleanly (no stale view eating taps). */}
+      {splashMounted && (
+        <PremiumSplash
+          visible={showAnimatedSplash}
+          onFinish={() => setSplashMounted(false)}
+        />
       )}
 
       {/* Branded alert overlay — replaces native Alert.alert. Mounted at the

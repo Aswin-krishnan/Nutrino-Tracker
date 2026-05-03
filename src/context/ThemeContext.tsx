@@ -8,10 +8,17 @@ export type ThemeType = 'light' | 'dark';
 /**
  * Dashboard hero style. The classic style (legacy) shows a horizontal kcal
  * progress bar and macro chip row. The "rings" style shows three concentric
- * Apple-Watch-style rings (kcal/protein/water) with a center percentage.
- * Both feature parity — same data, different presentation.
+ * Apple-Watch-style rings with a center kcal value.
  */
 export type DashboardStyle = 'classic' | 'rings';
+/** Personality of the dashboard greeting. */
+export type GreetingStyle = 'classic' | 'formal' | 'casual' | 'hype';
+/** Card padding density. Compact = tighter spacing for power users. */
+export type Density = 'comfy' | 'compact';
+/** First day of the week for the 7-day chart. */
+export type WeekStart = 'sun' | 'mon';
+/** Number formatting style: 1,847 vs 1.8k */
+export type NumberFormat = 'full' | 'compact';
 
 interface ThemeContextProps {
   theme: ThemeType;
@@ -23,6 +30,16 @@ interface ThemeContextProps {
   colors: PaletteMode;
   dashboardStyle: DashboardStyle;
   setDashboardStyle: (s: DashboardStyle) => void;
+  greetingStyle: GreetingStyle;
+  setGreetingStyle: (s: GreetingStyle) => void;
+  density: Density;
+  setDensity: (d: Density) => void;
+  weekStart: WeekStart;
+  setWeekStart: (w: WeekStart) => void;
+  numberFormat: NumberFormat;
+  setNumberFormat: (f: NumberFormat) => void;
+  showDailyQuote: boolean;
+  setShowDailyQuote: (v: boolean) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextProps>({
@@ -34,26 +51,52 @@ export const ThemeContext = createContext<ThemeContextProps>({
   colors: palettes[DEFAULT_PALETTE_ID].dark,
   dashboardStyle: 'classic',
   setDashboardStyle: () => {},
+  greetingStyle: 'classic',
+  setGreetingStyle: () => {},
+  density: 'comfy',
+  setDensity: () => {},
+  weekStart: 'sun',
+  setWeekStart: () => {},
+  numberFormat: 'full',
+  setNumberFormat: () => {},
+  showDailyQuote: false,
+  setShowDailyQuote: () => {},
 });
 
 const PALETTE_KEY = '@nutrino_palette';
 const THEME_KEY = '@nutrino_theme';
 const DASHBOARD_STYLE_KEY = '@nutrino_dashboard_style';
+const GREETING_KEY = '@nutrino_greeting_style';
+const DENSITY_KEY = '@nutrino_density';
+const WEEK_START_KEY = '@nutrino_week_start';
+const NUMBER_FORMAT_KEY = '@nutrino_number_format';
+const DAILY_QUOTE_KEY = '@nutrino_daily_quote';
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const systemColorScheme = useColorScheme();
   const [theme, setTheme] = useState<ThemeType>('dark');
   const [paletteId, setPaletteIdState] = useState<PaletteId>(DEFAULT_PALETTE_ID);
   const [dashboardStyle, setDashboardStyleState] = useState<DashboardStyle>('classic');
+  const [greetingStyle, setGreetingStyleState] = useState<GreetingStyle>('classic');
+  const [density, setDensityState] = useState<Density>('comfy');
+  const [weekStart, setWeekStartState] = useState<WeekStart>('sun');
+  const [numberFormat, setNumberFormatState] = useState<NumberFormat>('full');
+  const [showDailyQuote, setShowDailyQuoteState] = useState<boolean>(false);
 
-  // Restore saved theme + palette + dashboard style on mount
+  // Restore saved preferences on mount
   useEffect(() => {
     (async () => {
-      const [savedTheme, savedPalette, savedStyle] = await Promise.all([
-        AsyncStorage.getItem(THEME_KEY),
-        AsyncStorage.getItem(PALETTE_KEY),
-        AsyncStorage.getItem(DASHBOARD_STYLE_KEY),
-      ]);
+      const [savedTheme, savedPalette, savedStyle, savedGreeting, savedDensity, savedWeek, savedNum, savedQuote] =
+        await Promise.all([
+          AsyncStorage.getItem(THEME_KEY),
+          AsyncStorage.getItem(PALETTE_KEY),
+          AsyncStorage.getItem(DASHBOARD_STYLE_KEY),
+          AsyncStorage.getItem(GREETING_KEY),
+          AsyncStorage.getItem(DENSITY_KEY),
+          AsyncStorage.getItem(WEEK_START_KEY),
+          AsyncStorage.getItem(NUMBER_FORMAT_KEY),
+          AsyncStorage.getItem(DAILY_QUOTE_KEY),
+        ]);
       if (savedTheme === 'light' || savedTheme === 'dark') {
         setTheme(savedTheme);
       } else if (systemColorScheme) {
@@ -64,6 +107,21 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
       }
       if (savedStyle === 'classic' || savedStyle === 'rings') {
         setDashboardStyleState(savedStyle);
+      }
+      if (['classic', 'formal', 'casual', 'hype'].includes(savedGreeting || '')) {
+        setGreetingStyleState(savedGreeting as GreetingStyle);
+      }
+      if (savedDensity === 'compact' || savedDensity === 'comfy') {
+        setDensityState(savedDensity);
+      }
+      if (savedWeek === 'sun' || savedWeek === 'mon') {
+        setWeekStartState(savedWeek);
+      }
+      if (savedNum === 'full' || savedNum === 'compact') {
+        setNumberFormatState(savedNum);
+      }
+      if (savedQuote === 'true' || savedQuote === 'false') {
+        setShowDailyQuoteState(savedQuote === 'true');
       }
     })();
   }, []);
@@ -93,11 +151,42 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     AsyncStorage.setItem(DASHBOARD_STYLE_KEY, s).catch(() => {});
   };
 
+  const setGreetingStyle = (s: GreetingStyle) => {
+    setGreetingStyleState(s);
+    AsyncStorage.setItem(GREETING_KEY, s).catch(() => {});
+  };
+  const setDensity = (d: Density) => {
+    setDensityState(d);
+    AsyncStorage.setItem(DENSITY_KEY, d).catch(() => {});
+  };
+  const setWeekStart = (w: WeekStart) => {
+    setWeekStartState(w);
+    AsyncStorage.setItem(WEEK_START_KEY, w).catch(() => {});
+  };
+  const setNumberFormat = (f: NumberFormat) => {
+    setNumberFormatState(f);
+    AsyncStorage.setItem(NUMBER_FORMAT_KEY, f).catch(() => {});
+  };
+  const setShowDailyQuote = (v: boolean) => {
+    setShowDailyQuoteState(v);
+    AsyncStorage.setItem(DAILY_QUOTE_KEY, String(v)).catch(() => {});
+  };
+
   const value = useMemo<ThemeContextProps>(() => {
     const palette = palettes[paletteId];
     const colors = palette[theme];
-    return { theme, toggleTheme, paletteId, setPaletteId, palette, colors, dashboardStyle, setDashboardStyle };
-  }, [theme, paletteId, dashboardStyle]);
+    return {
+      theme, toggleTheme,
+      paletteId, setPaletteId,
+      palette, colors,
+      dashboardStyle, setDashboardStyle,
+      greetingStyle, setGreetingStyle,
+      density, setDensity,
+      weekStart, setWeekStart,
+      numberFormat, setNumberFormat,
+      showDailyQuote, setShowDailyQuote,
+    };
+  }, [theme, paletteId, dashboardStyle, greetingStyle, density, weekStart, numberFormat, showDailyQuote]);
 
   return (
     <ThemeContext.Provider value={value}>

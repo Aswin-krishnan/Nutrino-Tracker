@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Switch } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
+import { ThemeContext, usePalette, GreetingStyle, Density, WeekStart, NumberFormat } from '../../src/context/ThemeContext';
 import { palettes, PaletteId } from '../../src/theme/tokens';
 import { PressableScale } from '../../src/components/PressableScale';
 import { EntranceView } from '../../src/components/EntranceView';
@@ -21,11 +21,59 @@ const PALETTE_LIST: PaletteId[] = ['tailwindBlue', 'mangoSunset', 'onyx', 'fores
  */
 export default function StudioScreen() {
   const insets = useSafeAreaInsets();
-  const { theme, toggleTheme, paletteId, setPaletteId, dashboardStyle, setDashboardStyle } = useContext(ThemeContext);
+  const {
+    theme, toggleTheme,
+    paletteId, setPaletteId,
+    dashboardStyle, setDashboardStyle,
+    greetingStyle, setGreetingStyle,
+    density, setDensity,
+    weekStart, setWeekStart,
+    numberFormat, setNumberFormat,
+    showDailyQuote, setShowDailyQuote,
+  } = useContext(ThemeContext);
   const { palette } = usePalette();
   const c = palette[theme];
   const isDark = theme === 'dark';
   const swipeHandlers = useSwipeBetweenTabs(4); // Studio is index 4
+
+  // Mini-segment picker — shared with multiple new feature cards below.
+  const Segments = <T extends string>({ value, options, onChange }: {
+    value: T;
+    options: { v: T; label: string; sub?: string }[];
+    onChange: (v: T) => void;
+  }) => (
+    <View style={styles.segmentRow}>
+      {options.map(o => {
+        const active = value === o.v;
+        return (
+          <PressableScale
+            key={o.v}
+            onPress={() => onChange(o.v)}
+            style={[
+              styles.segment,
+              {
+                borderColor: active ? palette.primary : c.border,
+                backgroundColor: active ? palette.primary + '14' : 'transparent',
+              },
+            ]}
+          >
+            <Text style={[styles.segmentLabel, { color: active ? palette.primary : c.textPrimary }]}>{o.label}</Text>
+            {o.sub && <Text style={[styles.segmentSub, { color: c.textSecondary }]}>{o.sub}</Text>}
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+
+  const previewGreeting = (() => {
+    const name = 'Aswin';
+    switch (greetingStyle) {
+      case 'formal': return `Good evening, ${name}.`;
+      case 'casual': return `Hey ${name} 👋`;
+      case 'hype':   return `Let's GO ${name}! 🔥`;
+      default:       return `Hi ${name}`;
+    }
+  })();
 
   return (
     <LinearGradient colors={c.background} style={{ flex: 1 }} {...swipeHandlers}>
@@ -187,14 +235,134 @@ export default function StudioScreen() {
           </View>
         </EntranceView>
 
+        {/* ───────── GREETING STYLE ───────── */}
+        <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 22 }]}>GREETING</Text>
+        <EntranceView delay={200}>
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={[styles.cardTitle, { color: c.textPrimary }]}>How Nutrino says hi</Text>
+            <Text style={[styles.cardSub, { color: c.textSecondary }]}>Pick the vibe of your dashboard greeting.</Text>
+
+            {/* Live preview */}
+            <View style={[styles.greetingPreview, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+              <Text style={[styles.greetingPreviewLabel, { color: c.textMuted }]}>PREVIEW</Text>
+              <Text style={[styles.greetingPreviewText, { color: c.textPrimary }]} numberOfLines={1}>
+                {previewGreeting}
+              </Text>
+            </View>
+
+            <Segments<GreetingStyle>
+              value={greetingStyle}
+              onChange={setGreetingStyle}
+              options={[
+                { v: 'classic', label: 'Classic', sub: 'Hi Aswin' },
+                { v: 'formal',  label: 'Formal',  sub: 'Good evening' },
+                { v: 'casual',  label: 'Casual',  sub: 'Hey 👋' },
+                { v: 'hype',    label: 'Hype',    sub: "Let's GO 🔥" },
+              ]}
+            />
+          </View>
+        </EntranceView>
+
+        {/* ───────── LAYOUT ───────── */}
+        <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 22 }]}>LAYOUT</Text>
+        <EntranceView delay={240}>
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Density</Text>
+            <Text style={[styles.cardSub, { color: c.textSecondary }]}>How much breathing room cards have.</Text>
+            <Segments<Density>
+              value={density}
+              onChange={setDensity}
+              options={[
+                { v: 'comfy',   label: 'Comfy',   sub: 'Spacious' },
+                { v: 'compact', label: 'Compact', sub: 'See more at once' },
+              ]}
+            />
+          </View>
+
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, marginTop: 12 }]}>
+            <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Week starts on</Text>
+            <Text style={[styles.cardSub, { color: c.textSecondary }]}>The 7-day chart's first column.</Text>
+            <Segments<WeekStart>
+              value={weekStart}
+              onChange={setWeekStart}
+              options={[
+                { v: 'sun', label: 'Sunday' },
+                { v: 'mon', label: 'Monday' },
+              ]}
+            />
+          </View>
+
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, marginTop: 12 }]}>
+            <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Number style</Text>
+            <Text style={[styles.cardSub, { color: c.textSecondary }]}>How big numbers display.</Text>
+            <Segments<NumberFormat>
+              value={numberFormat}
+              onChange={setNumberFormat}
+              options={[
+                { v: 'full',    label: 'Full',    sub: '1,847' },
+                { v: 'compact', label: 'Compact', sub: '1.8k' },
+              ]}
+            />
+          </View>
+        </EntranceView>
+
+        {/* ───────── EXTRAS ───────── */}
+        <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 22 }]}>EXTRAS</Text>
+        <EntranceView delay={280}>
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View style={styles.row}>
+              <View style={styles.rowLeft}>
+                <View style={[styles.rowIconWrap, { backgroundColor: '#a855f720' }]}>
+                  <FontAwesome5 name="quote-left" size={14} color="#a855f7" />
+                </View>
+                <View style={{ marginLeft: 12, flex: 1 }}>
+                  <Text style={[styles.rowLabel, { color: c.textPrimary }]}>Quote of the day</Text>
+                  <Text style={[styles.rowSub, { color: c.textSecondary }]}>A motivational line on your dashboard.</Text>
+                </View>
+              </View>
+              <Switch
+                value={showDailyQuote}
+                onValueChange={setShowDailyQuote}
+                trackColor={{ false: '#cbd5e1', true: '#a855f7' }}
+                thumbColor={'#fff'}
+              />
+            </View>
+          </View>
+        </EntranceView>
+
+        {/* ───────── COMING SOON ───────── */}
+        <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 22 }]}>COMING SOON</Text>
+        <EntranceView delay={320}>
+          <View style={styles.comingSoonGrid}>
+            <ComingSoonCard icon="image" label="App icons" sub="Multiple icon variants" c={c} />
+            <ComingSoonCard icon="text-fields" label="Fonts" sub="Inter · Mono · Serif" c={c} useMaterial />
+            <ComingSoonCard icon="musical-notes" label="Sound packs" sub="Subtle UI sounds" c={c} />
+            <ComingSoonCard icon="contrast" label="High contrast" sub="Accessibility mode" c={c} />
+          </View>
+        </EntranceView>
+
         {/* Footer hint */}
         <Text style={[styles.footHint, { color: c.textMuted }]}>
-          More vibes coming soon — app icons, fonts, sound packs.
+          More personalization is in the lab. Got an idea? Tap a thumbs-down on any chat reply to send feedback.
         </Text>
       </ScrollView>
     </LinearGradient>
   );
 }
+
+// Coming-soon teaser card for features that will be built later.
+const ComingSoonCard = ({ icon, label, sub, c, useMaterial = false }: any) => (
+  <View style={[styles.comingCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[styles.comingIconWrap, { backgroundColor: c.surfaceMuted }]}>
+      <Ionicons name={icon} size={18} color={c.textSecondary} />
+    </View>
+    <Text style={[styles.comingLabel, { color: c.textPrimary }]}>{label}</Text>
+    <Text style={[styles.comingSub, { color: c.textSecondary }]}>{sub}</Text>
+    <View style={[styles.comingBadge, { borderColor: c.border }]}>
+      <Text style={[styles.comingBadgeText, { color: c.textMuted }]}>SOON</Text>
+    </View>
+  </View>
+);
 
 // Live preview at the top — a mini "phone screen" showing what the dashboard
 // hero looks like with the current settings. Updates instantly as the user
@@ -314,5 +482,39 @@ const styles = StyleSheet.create({
   footHint: {
     fontSize: 11, fontWeight: '600', textAlign: 'center',
     marginTop: 28, marginBottom: 30, fontStyle: 'italic',
+    paddingHorizontal: 30, lineHeight: 16,
   },
+
+  // Segmented multi-option picker (greeting style, density, etc.)
+  segmentRow: { flexDirection: 'row', gap: 8 },
+  segment: {
+    flex: 1, paddingVertical: 10, paddingHorizontal: 8,
+    borderRadius: 12, borderWidth: 1, alignItems: 'center', minHeight: 52,
+  },
+  segmentLabel: { fontSize: 13, fontWeight: '900', letterSpacing: -0.2 },
+  segmentSub: { fontSize: 10, fontWeight: '500', marginTop: 2 },
+
+  // Greeting preview block
+  greetingPreview: {
+    padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 14,
+  },
+  greetingPreviewLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 4 },
+  greetingPreviewText: { fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
+
+  // Coming-soon grid
+  comingSoonGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  comingCard: {
+    flexBasis: '47%', flexGrow: 1,
+    padding: 14, borderRadius: 14, borderWidth: 1,
+    minHeight: 110, position: 'relative',
+  },
+  comingIconWrap: { width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  comingLabel: { fontSize: 13, fontWeight: '900' },
+  comingSub: { fontSize: 11, fontWeight: '500', marginTop: 2 },
+  comingBadge: {
+    position: 'absolute', top: 10, right: 10,
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 4, borderWidth: 1,
+  },
+  comingBadgeText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
 });

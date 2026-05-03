@@ -480,22 +480,41 @@ export default function ProfileScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
 
-          {/* Identity */}
+          {/* Identity card — premium frosted feel with a subtle accent
+              gradient strip on the left that picks up the active palette. */}
           <EntranceView>
-            <View style={styles.identityRow}>
-              <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
-                <Text style={styles.avatarText}>{initials}</Text>
-              </View>
-              <View style={{ flex: 1, marginLeft: 14 }}>
-                <Text style={[styles.identityName, { color: c.textPrimary }]} numberOfLines={1}>{displayName}</Text>
-                <Text style={[styles.identityEmail, { color: c.textSecondary }]} numberOfLines={1}>{authEmail || '...'}</Text>
-                <View style={[styles.goalPill, { backgroundColor: palette.primary + '22' }]}>
-                  <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
+            <View style={[styles.identityCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+              {/* Vertical gradient accent stripe — premium accent like
+                  Notion's selection-bar or Linear's left-rail. */}
+              <LinearGradient
+                colors={[palette.primary, palette.primaryDark]}
+                start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+                style={styles.identityAccent}
+              />
+              <View style={styles.identityRowInner}>
+                <View style={styles.avatarWrap}>
+                  <LinearGradient
+                    colors={[palette.primary, palette.primaryDark]}
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                    style={styles.avatar}
+                  >
+                    <Text style={styles.avatarText}>{initials}</Text>
+                  </LinearGradient>
+                  {/* Subtle status dot */}
+                  <View style={[styles.avatarStatusDot, { backgroundColor: '#10b981', borderColor: c.surface }]} />
                 </View>
+                <View style={{ flex: 1, marginLeft: 14 }}>
+                  <Text style={[styles.identityName, { color: c.textPrimary }]} numberOfLines={1}>{displayName}</Text>
+                  <Text style={[styles.identityEmail, { color: c.textSecondary }]} numberOfLines={1}>{authEmail || '...'}</Text>
+                  <View style={[styles.goalPill, { backgroundColor: palette.primary + '20', borderColor: palette.primary + '40' }]}>
+                    <View style={[styles.goalPillDot, { backgroundColor: palette.primary }]} />
+                    <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
+                  </View>
+                </View>
+                <PressableScale onPress={() => router.push('/settings')} style={[styles.cogBtn, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                  <Ionicons name="settings-outline" size={18} color={c.textPrimary} />
+                </PressableScale>
               </View>
-              <PressableScale onPress={() => router.push('/settings')} style={[styles.cogBtn, { backgroundColor: c.surface, borderColor: c.border }]}>
-                <Ionicons name="settings-outline" size={20} color={c.textPrimary} />
-              </PressableScale>
             </View>
           </EntranceView>
 
@@ -580,7 +599,7 @@ export default function ProfileScreen() {
           </EntranceView>
 
           {/* YOU */}
-          <Section label="YOU" color={c.textSecondary}>
+          <Section label="YOU" color={c.textSecondary} accent={palette.primary}>
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
               <StatRow label="Name" value={name || 'Add your name'} onPress={() => setEditing('name')} c={c} />
               <Divider color={c.border} />
@@ -604,7 +623,7 @@ export default function ProfileScreen() {
           </Section>
 
           {/* GOAL — water lives here now */}
-          <Section label="GOAL" color={c.textSecondary}>
+          <Section label="GOAL" color={c.textSecondary} accent="#10b981">
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
               <StatRow label="Goal" value={GOAL_LABELS[goal]} onPress={() => setEditing('goal')} c={c} />
               <Divider color={c.border} />
@@ -643,7 +662,7 @@ export default function ProfileScreen() {
 
           {/* APPEARANCE — moved to the Studio tab. Profile now points users
               to the new dedicated home for theming. */}
-          <Section label="APPEARANCE" color={c.textSecondary}>
+          <Section label="APPEARANCE" color={c.textSecondary} accent="#a855f7">
             <PressableScale
               onPress={() => router.push('/(tabs)/studio')}
               style={[styles.card, {
@@ -674,7 +693,7 @@ export default function ProfileScreen() {
           </Section>
 
           {/* WEIGHT TRACKING */}
-          <Section label="WEIGHT TRACKING" color={c.textSecondary}>
+          <Section label="WEIGHT TRACKING" color={c.textSecondary} accent="#f59e0b">
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 18 }]}>
               <Text style={[styles.cardTitle, { color: c.textPrimary }]}>Today's weight</Text>
               <Text style={[styles.cardSubtitle, { color: c.textSecondary }]}>
@@ -785,9 +804,12 @@ export default function ProfileScreen() {
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
-const Section: React.FC<{ label: string; color: string; children: React.ReactNode }> = ({ label, color, children }) => (
+const Section: React.FC<{ label: string; color: string; accent?: string; children: React.ReactNode }> = ({ label, color, accent, children }) => (
   <View style={{ marginBottom: 22 }}>
-    <Text style={[styles.sectionLabel, { color }]}>{label}</Text>
+    <View style={styles.sectionLabelRow}>
+      {accent && <View style={[styles.sectionAccentDot, { backgroundColor: accent }]} />}
+      <Text style={[styles.sectionLabel, { color }]}>{label}</Text>
+    </View>
     {children}
   </View>
 );
@@ -823,13 +845,40 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 20 },
 
   identityRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+  identityCard: {
+    borderRadius: 22, borderWidth: 1, marginBottom: 22,
+    overflow: 'hidden', position: 'relative',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08, shadowRadius: 14, elevation: 4,
+  },
+  identityAccent: {
+    position: 'absolute', left: 0, top: 0, bottom: 0,
+    width: 4,
+  },
+  identityRowInner: {
+    flexDirection: 'row', alignItems: 'center',
+    padding: 18, paddingLeft: 22,
+  },
+  avatarWrap: { position: 'relative' },
   avatar: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
   avatarText: { color: '#fff', fontSize: 20, fontWeight: '900', letterSpacing: 0.5 },
-  identityName: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  avatarStatusDot: {
+    position: 'absolute', right: 0, bottom: 0,
+    width: 14, height: 14, borderRadius: 7,
+    borderWidth: 2.5,
+  },
+  identityName: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4 },
   identityEmail: { fontSize: 12, fontWeight: '500', marginTop: 2 },
-  goalPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, marginTop: 6 },
-  goalPillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
-  cogBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexDirection: 'row' },
+  goalPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 999, marginTop: 8,
+    borderWidth: 0.6,
+  },
+  goalPillDot: { width: 5, height: 5, borderRadius: 2.5, marginRight: 5 },
+  goalPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
+  cogBtn: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, flexDirection: 'row' },
 
   targetsCard: {
     borderRadius: 24, padding: 22, marginBottom: 22,
@@ -859,7 +908,9 @@ const styles = StyleSheet.create({
   formulaWarn: { color: '#fde68a', fontSize: 11, fontWeight: '600', marginTop: 8, lineHeight: 16 },
   formulaOverride: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontStyle: 'italic', marginTop: 6, textAlign: 'center' },
 
-  sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, marginLeft: 4 },
+  sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
+  sectionLabelRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginLeft: 4 },
+  sectionAccentDot: { width: 4, height: 4, borderRadius: 2, marginRight: 8 },
   card: { borderRadius: 18, paddingVertical: 4, borderWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
   rowLabel: { fontSize: 13, fontWeight: '600' },

@@ -24,6 +24,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { RingsHero } from '../../src/components/RingsHero';
 import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
+import { getDailyQuote } from '../../src/utils/quotes';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { APP_VERSION } from '../../src/utils/version';
@@ -31,7 +32,7 @@ import { APP_VERSION } from '../../src/utils/version';
 const { width } = Dimensions.get('window');
 
 export default function DashboardScreen() {
-  const { theme, dashboardStyle } = useContext(ThemeContext);
+  const { theme, dashboardStyle, greetingStyle, showDailyQuote } = useContext(ThemeContext);
   const { palette } = usePalette();
   const isDark = theme === 'dark';
 
@@ -94,9 +95,18 @@ export default function DashboardScreen() {
   
   const getGreeting = () => {
     const hours = new Date().getHours();
-    if (hours < 12) return 'Good morning';
-    if (hours < 17) return 'Good afternoon';
-    return 'Good evening';
+    const timeOfDay = hours < 12 ? 'morning' : hours < 17 ? 'afternoon' : 'evening';
+    switch (greetingStyle) {
+      case 'formal':
+        return `Good ${timeOfDay}`;
+      case 'casual':
+        return hours < 12 ? 'Morning ☀️' : hours < 17 ? 'Hey 👋' : 'Evening 🌙';
+      case 'hype':
+        return hours < 12 ? "Rise and grind 🔥" : hours < 17 ? "Locked in 💪" : "Crush the night 🚀";
+      default:
+        // 'classic' — a simple time-of-day greeting + name
+        return hours < 12 ? 'Hi' : hours < 17 ? 'Hey there,' : 'Evening,';
+    }
   };
 
   // Turn an email's local-part into a friendly display name.
@@ -656,9 +666,28 @@ export default function DashboardScreen() {
         </View>
         
         <View style={styles.headerBlock}>
-          <Text style={[styles.greeting, {color: textSecondary}]}>{getGreeting()},</Text>
-          <Text style={[styles.headerTitle, {color: textPrimary}]}>{displayName}!</Text>
+          <Text style={[styles.greeting, {color: textSecondary}]}>{getGreeting()}{greetingStyle === 'classic' ? ',' : ''}</Text>
+          <Text style={[styles.headerTitle, {color: textPrimary}]}>
+            {greetingStyle === 'hype' ? `${displayName.split(' ')[0]}!` : `${displayName}!`}
+          </Text>
         </View>
+
+        {/* Quote of the day — opt-in via Studio. Stable per-day so it
+            doesn't flicker between mounts. */}
+        {showDailyQuote && (() => {
+          const q = getDailyQuote();
+          return (
+            <EntranceView delay={20}>
+              <View style={[styles.quoteCard, { backgroundColor: cardBg, borderColor }]}>
+                <View style={styles.quoteIconWrap}>
+                  <FontAwesome5 name="quote-left" size={11} color="#a855f7" />
+                </View>
+                <Text style={[styles.quoteText, { color: textPrimary }]}>{q.text}</Text>
+                <Text style={[styles.quoteAuthor, { color: textSecondary }]}>— {q.author}</Text>
+              </View>
+            </EntranceView>
+          );
+        })()}
 
         {/* First-time welcome card — orientation tips for new users */}
         {showWelcomeCard && currentDate.toDateString() === new Date().toDateString() && (
@@ -715,6 +744,8 @@ export default function DashboardScreen() {
               proteinTarget={profile.macroSplit.protein}
               carbsConsumed={log?.totalCarbs || 0}
               carbsTarget={profile.macroSplit.carbs}
+              fatConsumed={log?.totalFats || 0}
+              fatTarget={profile.macroSplit.fats}
               name={displayName.split(' ')[0]}
             />
           </EntranceView>
@@ -1409,6 +1440,13 @@ const styles = StyleSheet.create({
   dayStripIconBtn: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
 
   headerBlock: { marginTop: 5, marginBottom: 20 },
+  quoteCard: {
+    borderRadius: 16, padding: 16, borderWidth: 1, marginBottom: 18,
+    flexDirection: 'column', position: 'relative',
+  },
+  quoteIconWrap: { marginBottom: 8 },
+  quoteText: { fontSize: 14, fontWeight: '600', lineHeight: 20, fontStyle: 'italic' },
+  quoteAuthor: { fontSize: 11, fontWeight: '700', marginTop: 8, letterSpacing: 0.3 },
   greeting: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5 },
   headerTitle: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   

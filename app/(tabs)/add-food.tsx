@@ -347,18 +347,46 @@ export default function AddFoodScreen() {
 
           <EntranceView>
             <View style={styles.headerBlock}>
-              <Text style={[styles.header, {color: textPrimary}]}>Add food</Text>
+              <View style={styles.headerTopRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.headerEyebrow, { color: palette.primary }]}>LOG A MEAL</Text>
+                  <Text style={[styles.header, {color: textPrimary}]}>Add food</Text>
+                </View>
+                {/* Meal-time pill — auto-picked by current hour, gives premium polish */}
+                <View style={[styles.mealTimePill, { backgroundColor: palette.primary + '14', borderColor: palette.primary + '40' }]}>
+                  <Ionicons name="time-outline" size={13} color={palette.primary} style={{ marginRight: 5 }} />
+                  <Text style={[styles.mealTimePillText, { color: palette.primary }]}>{mealType.toUpperCase()}</Text>
+                </View>
+              </View>
               <Text style={[styles.subtext, {color: textSecondary}]}>Search the database, reuse recents, or create your own.</Text>
             </View>
           </EntranceView>
 
           <EntranceView delay={60}>
-          <View style={styles.tabRow}>
-            <TouchableOpacity onPress={() => { setMode('search'); resetCreateForm(); }} style={[styles.tabBtn, mode === 'search' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
-              <Text style={[styles.tabText, {color: mode === 'search' ? '#fff' : textSecondary}]}>SEARCH</Text>
+          <View style={[styles.tabRow, { backgroundColor: cardBg, borderColor }]}>
+            <TouchableOpacity
+              onPress={() => { setMode('search'); resetCreateForm(); }}
+              style={[
+                styles.tabBtn,
+                mode === 'search'
+                  ? { ...styles.tabBtnActive, backgroundColor: palette.primary, shadowColor: palette.primary }
+                  : { backgroundColor: 'transparent' }
+              ]}
+            >
+              <Ionicons name="search" size={14} color={mode === 'search' ? '#fff' : textSecondary} style={{ marginRight: 6 }} />
+              <Text style={[styles.tabText, { color: mode === 'search' ? '#fff' : textSecondary }]}>Search</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setMode('create')} style={[styles.tabBtn, mode === 'create' ? styles.tabBtnActive : {backgroundColor: 'transparent'}]}>
-              <Text style={[styles.tabText, {color: mode === 'create' ? '#fff' : textSecondary}]}>CREATE NEW</Text>
+            <TouchableOpacity
+              onPress={() => setMode('create')}
+              style={[
+                styles.tabBtn,
+                mode === 'create'
+                  ? { ...styles.tabBtnActive, backgroundColor: palette.primary, shadowColor: palette.primary }
+                  : { backgroundColor: 'transparent' }
+              ]}
+            >
+              <Ionicons name="add-circle" size={14} color={mode === 'create' ? '#fff' : textSecondary} style={{ marginRight: 6 }} />
+              <Text style={[styles.tabText, { color: mode === 'create' ? '#fff' : textSecondary }]}>Create new</Text>
             </TouchableOpacity>
           </View>
           </EntranceView>
@@ -842,14 +870,33 @@ export default function AddFoodScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20 },
-  headerBlock: { marginBottom: 20, marginTop: 15 },
+  headerBlock: { marginBottom: 20, marginTop: 8 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  headerEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 },
   header: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
-  subtext: { fontSize: 15, marginTop: 8, lineHeight: 22, fontWeight: '500' },
+  subtext: { fontSize: 14, marginTop: 8, lineHeight: 21, fontWeight: '500' },
+  mealTimePill: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 100, borderWidth: 1, marginTop: 4,
+  },
+  mealTimePillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
 
-  tabRow: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.1)', borderRadius: 12, padding: 5, marginBottom: 20 },
-  tabBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 8 },
-  tabBtnActive: { backgroundColor: '#3b82f6', shadowColor: '#2563eb', shadowOffset: {width:0, height:2}, shadowOpacity: 0.3, shadowRadius: 3, elevation: 2 },
-  tabText: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  tabRow: {
+    flexDirection: 'row', borderRadius: 14,
+    padding: 4, marginBottom: 20, borderWidth: 1,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05, shadowRadius: 8, elevation: 1,
+  },
+  tabBtn: {
+    flex: 1, paddingVertical: 12, paddingHorizontal: 8,
+    alignItems: 'center', justifyContent: 'center',
+    flexDirection: 'row', borderRadius: 10,
+  },
+  tabBtnActive: {
+    shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
+  },
+  tabText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.4 },
 
   card: { borderRadius: 24, padding: 25, shadowColor: '#000', shadowOffset: { width:0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
 
