@@ -18,6 +18,145 @@ const MEAL_TEMPLATES_KEY = '@nutrino_meal_templates';
 const WELCOME_DISMISSED_KEY = '@nutrino_welcome_dismissed';
 
 /**
+ * Pending-sync queue. Tracks writes that completed locally but haven't been
+ * confirmed-synced to Firestore yet. Flushed on app launch + after sign-in
+ * so a transient network blip / Firestore rules issue / app-killed-mid-write
+ * never leaves data stranded only on the device.
+ *
+ * Format: a single AsyncStorage doc with sets of identifiers.
+ *   { profile: boolean, logs: string[], weights: string[], customFoods: string[] }
+ */
+const PENDING_SYNC_KEY = '@nutrino_pending_sync';
+
+interface PendingSync {
+  profile?: boolean;
+  logs?: string[];        // dates YYYY-MM-DD
+  weights?: string[];     // dates YYYY-MM-DD
+  customFoods?: string[]; // template ids
+}
+
+const readPending = async (): Promise<PendingSync> => {
+  try {
+    const v = await AsyncStorage.getItem(PENDING_SYNC_KEY);
+    return v ? JSON.parse(v) : {};
+  } catch { return {}; }
+};
+
+const writePending = async (p: PendingSync): Promise<void> => {
+  try { await AsyncStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(p)); } catch {}
+};
+
+const markPending = async (kind: 'profile' | 'logs' | 'weights' | 'customFoods', id?: string) => {
+  const p = await readPending();
+  if (kind === 'profile') {
+    p.profile = true;
+  } else {
+    if (!id) return;
+    const arr = p[kind] || [];
+    if (!arr.includes(id)) arr.push(id);
+    p[kind] = arr;
+  }
+  await writePending(p);
+};
+
+const clearPending = async (kind: 'profile' | 'logs' | 'weights' | 'customFoods', id?: string) => {
+  const p = await readPending();
+  if (kind === 'profile') {
+    delete p.profile;
+  } else {
+    if (!id) return;
+    const arr = p[kind] || [];
+    p[kind] = arr.filter(x => x !== id);
+    if (p[kind]!.length === 0) delete p[kind];
+  }
+  await writePending(p);
+};
+
+/**
+ * Retry every pending Firestore write. Safe to call repeatedly.
+ * Returns the count of successful + failed re-pushes for diagnostics.
+ *
+ * Call this:
+ *  - on app launch (after auth state resolves)
+ *  - on sign-in
+ *  - on the dashboard "force sync" action
+ */
+export const flushPendingSync = async (): Promise<{ ok: number; failed: number; skipped: 'no-auth' | null }> => {
+  if (!auth.currentUser) return { ok: 0, failed: 0, skipped: 'no-auth' };
+  const uid = auth.currentUser.uid;
+  const pending = await readPending();
+  let ok = 0;
+  let failed = 0;
+
+  // Profile
+  if (pending.profile) {
+    try {
+      const v = await AsyncStorage.getItem(PROFILE_KEY);
+      if (v) {
+        await setDoc(doc(db, 'users', uid, 'data', 'profile'), JSON.parse(v), { merge: true });
+        await clearPending('profile');
+        ok++;
+      } else {
+        await clearPending('profile'); // nothing to push
+      }
+    } catch (e) { console.warn('flushPendingSync profile failed', e); failed++; }
+  }
+
+  // Daily logs
+  for (const date of [...(pending.logs || [])]) {
+    try {
+      const v = await AsyncStorage.getItem(`${LOGS_KEY}${date}`);
+      if (v) {
+        await setDoc(doc(db, 'users', uid, 'logs', date), JSON.parse(v), { merge: true });
+      }
+      await clearPending('logs', date);
+      ok++;
+    } catch (e) { console.warn('flushPendingSync log failed', date, e); failed++; }
+  }
+
+  // Weights
+  for (const date of [...(pending.weights || [])]) {
+    try {
+      const v = await AsyncStorage.getItem(WEIGHTS_KEY);
+      if (v) {
+        const list = JSON.parse(v) as WeightEntry[];
+        const entry = list.find(e => e.date === date);
+        if (entry) {
+          await setDoc(doc(db, 'users', uid, 'weights', date), entry, { merge: true });
+        }
+      }
+      await clearPending('weights', date);
+      ok++;
+    } catch (e) { console.warn('flushPendingSync weight failed', date, e); failed++; }
+  }
+
+  // Custom foods
+  for (const id of [...(pending.customFoods || [])]) {
+    try {
+      const v = await AsyncStorage.getItem(CUSTOM_FOODS_KEY);
+      if (v) {
+        const list = JSON.parse(v) as CustomFoodTemplate[];
+        const tpl = list.find(t => t.id === id);
+        if (tpl) {
+          await setDoc(doc(db, 'users', uid, 'custom_foods', id), tpl, { merge: true });
+        }
+      }
+      await clearPending('customFoods', id);
+      ok++;
+    } catch (e) { console.warn('flushPendingSync custom food failed', id, e); failed++; }
+  }
+
+  if (failed === 0 && ok > 0) await recordSyncSuccess();
+  return { ok, failed, skipped: null };
+};
+
+/** How many local writes are waiting to be re-pushed to the cloud. */
+export const getPendingSyncCount = async (): Promise<number> => {
+  const p = await readPending();
+  return (p.profile ? 1 : 0) + (p.logs?.length || 0) + (p.weights?.length || 0) + (p.customFoods?.length || 0);
+};
+
+/**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
  * `lastErrorAt` is an ISO timestamp; `lastErrorMessage` is human-readable.
  */
@@ -173,10 +312,14 @@ export const saveProfile = async (profile: UserProfile): Promise<void> => {
     const jsonValue = JSON.stringify(profile);
     await AsyncStorage.setItem(PROFILE_KEY, jsonValue);
 
+    // Mark as pending sync BEFORE firing the cloud write — that way if the
+    // app dies mid-write, we'll retry on next launch. Clear it on success.
+    await markPending('profile');
+
     // Cloud Sync (Non-blocking)
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'data', 'profile'), profile, { merge: true })
-        .then(recordSyncSuccess)
+        .then(async () => { await clearPending('profile'); await recordSyncSuccess(); })
         .catch(err => { console.error('Cloud Profile Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
@@ -212,10 +355,14 @@ export const saveDailyLog = async (date: string, log: DailyLog): Promise<void> =
     const jsonValue = JSON.stringify(log);
     await AsyncStorage.setItem(`${LOGS_KEY}${date}`, jsonValue);
 
+    // Track this date as pending sync so a dropped cloud write doesn't
+    // silently leave today's data only on the device.
+    await markPending('logs', date);
+
     // Cloud Sync (Non-blocking)
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'logs', date), log, { merge: true })
-        .then(recordSyncSuccess)
+        .then(async () => { await clearPending('logs', date); await recordSyncSuccess(); })
         .catch(err => { console.error('Cloud Log Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
@@ -380,9 +527,11 @@ export const saveCustomFoodTemplate = async (template: CustomFoodTemplate): Prom
     
     await AsyncStorage.setItem(CUSTOM_FOODS_KEY, JSON.stringify(currentList));
 
+    await markPending('customFoods', template.id);
+
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'custom_foods', template.id), template, { merge: true })
-        .then(recordSyncSuccess)
+        .then(async () => { await clearPending('customFoods', template.id); await recordSyncSuccess(); })
         .catch(err => { console.error('Cloud Template Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {
@@ -477,9 +626,11 @@ export const saveWeightEntry = async (weight: number, date: string = getLocalDat
     current.sort((a, b) => a.date.localeCompare(b.date));
     await AsyncStorage.setItem(WEIGHTS_KEY, JSON.stringify(current));
 
+    await markPending('weights', date);
+
     if (auth.currentUser) {
       setDoc(doc(db, 'users', auth.currentUser.uid, 'weights', date), entry, { merge: true })
-        .then(recordSyncSuccess)
+        .then(async () => { await clearPending('weights', date); await recordSyncSuccess(); })
         .catch(err => { console.error('Cloud Weight Sync failed', err); recordSyncFailure(err); });
     }
   } catch (e) {

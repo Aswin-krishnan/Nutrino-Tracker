@@ -106,10 +106,11 @@ export default function OnboardingScreen() {
                 <Text style={[styles.label, {color: c.textSecondary}]}>Name (optional)</Text>
                 <TextInput
                   style={[styles.input, {backgroundColor: c.surfaceMuted, borderColor: c.border, color: c.textPrimary}]}
-                  placeholder="What should we call you?"
+                  placeholder="e.g. Aswin"
                   placeholderTextColor={c.textMuted}
                   value={name}
                   onChangeText={setName}
+                  autoCapitalize="words"
                 />
               </View>
 

@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Animated, Easing, StyleSheet, Platform } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { getAuthState, getProfile } from '../src/utils/storage';
+import { getAuthState, getProfile, flushPendingSync } from '../src/utils/storage';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../src/config/firebase';
 import { ThemeProvider, usePalette } from '../src/context/ThemeContext';
 import { DateProvider } from '../src/context/DateContext';
 import * as SplashScreen from 'expo-splash-screen';
@@ -119,6 +121,24 @@ export default function RootLayout() {
     setTimeout(() => {
       initApp();
     }, 150);
+
+    // Whenever Firebase Auth resolves (sign-in, app launch with cached token,
+    // or token refresh), flush any locally-cached writes that never made it
+    // to Firestore. This is the safety net that makes "uninstall + reinstall"
+    // truly safe — every write is retried until the cloud confirms it.
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        try {
+          const r = await flushPendingSync();
+          if (r.ok > 0 || r.failed > 0) {
+            console.log(`[pending-sync] flushed ok=${r.ok} failed=${r.failed}`);
+          }
+        } catch (e) {
+          console.warn('flushPendingSync on auth change failed', e);
+        }
+      }
+    });
+    return () => unsubscribe();
   }, []); // Run only once!
 
   if (!isReady) {

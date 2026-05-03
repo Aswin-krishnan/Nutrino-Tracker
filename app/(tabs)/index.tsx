@@ -2,7 +2,7 @@ import React, { useState, useCallback, useContext, useEffect, useRef } from 'rea
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
 import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard, flushPendingSync } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
 import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate, MealTemplate } from '../../src/types';
 import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
@@ -234,8 +234,27 @@ export default function DashboardScreen() {
   const forceSync = async () => {
     try {
       setRefreshing(true);
+      // First retry any locally-cached writes that haven't reached the cloud
+      // yet — this is what protects against silent data loss after uninstall.
+      const flush = await flushPendingSync();
       await loadData();
-      showNutrinoAlert({ title: 'Synced', message: 'Latest data pulled from the cloud.', tone: 'success', icon: 'cloud-done' });
+      if (flush.failed > 0) {
+        showNutrinoAlert({
+          title: 'Partially synced',
+          message: `Pushed ${flush.ok} pending change(s), but ${flush.failed} failed. Check your internet and try again.`,
+          tone: 'warning',
+          icon: 'cloud-offline',
+        });
+      } else if (flush.ok > 0) {
+        showNutrinoAlert({
+          title: 'Synced',
+          message: `${flush.ok} pending change(s) pushed to the cloud. Your data is now backed up.`,
+          tone: 'success',
+          icon: 'cloud-done',
+        });
+      } else {
+        showNutrinoAlert({ title: 'Synced', message: 'Everything is up to date.', tone: 'success', icon: 'cloud-done' });
+      }
     } catch (e) {
       showNutrinoAlert({ title: 'Sync failed', message: 'Check your internet connection.', tone: 'error' });
     } finally {

@@ -374,7 +374,7 @@ export default function ProfileScreen() {
       case 'name':
         return {
           mode: 'numeric', title: 'Display name', subtitle: 'Used in your dashboard greeting.',
-          initial: name, placeholder: 'e.g. Linesh',
+          initial: name, placeholder: 'e.g. Aswin',
           keyboardType: 'default', autoCapitalize: 'words',
           onSave: async (v) => { setName(v); closeEdit(); await persistProfile({ name: v }); },
         };

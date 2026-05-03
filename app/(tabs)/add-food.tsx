@@ -372,7 +372,7 @@ export default function AddFoodScreen() {
                     <Ionicons name="search" size={20} color={textSecondary} style={{marginRight: 10}} />
                     <TextInput
                       style={[styles.searchInput, {color: textPrimary}]}
-                      placeholder="Search foods e.g. idli, whey, mango"
+                      placeholder="Search foods — try 'idli' or 'whey'"
                       placeholderTextColor={textSecondary}
                       value={searchQuery}
                       onChangeText={setSearchQuery}
