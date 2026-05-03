@@ -23,6 +23,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { RingsHero } from '../../src/components/RingsHero';
+import { MinimalHero } from '../../src/components/MinimalHero';
+import { BentoHero } from '../../src/components/BentoHero';
 import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
 import { getDailyQuote } from '../../src/utils/quotes';
 import { useDate } from '../../src/context/DateContext';
@@ -732,22 +734,54 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         )}
 
-        {/* Hero: switches between Classic gradient bar (default) and animated
-            Rings style based on the user's setting in Settings. Both show the
-            same data — different presentations. */}
+        {/* Hero: 4 styles, all reading the same data. Picked in Studio. */}
         {dashboardStyle === 'rings' ? (
           <EntranceView delay={60}>
-            <RingsHero
-              kcalConsumed={consumedCal}
-              kcalTarget={profile.targetCalories}
-              proteinConsumed={log?.totalProtein || 0}
-              proteinTarget={profile.macroSplit.protein}
-              carbsConsumed={log?.totalCarbs || 0}
-              carbsTarget={profile.macroSplit.carbs}
-              fatConsumed={log?.totalFats || 0}
-              fatTarget={profile.macroSplit.fats}
-              name={displayName.split(' ')[0]}
-            />
+            <View style={styles.heroSpacer}>
+              <RingsHero
+                kcalConsumed={consumedCal}
+                kcalTarget={profile.targetCalories}
+                proteinConsumed={log?.totalProtein || 0}
+                proteinTarget={profile.macroSplit.protein}
+                carbsConsumed={log?.totalCarbs || 0}
+                carbsTarget={profile.macroSplit.carbs}
+                fatConsumed={log?.totalFats || 0}
+                fatTarget={profile.macroSplit.fats}
+                name={displayName.split(' ')[0]}
+              />
+            </View>
+          </EntranceView>
+        ) : dashboardStyle === 'minimal' ? (
+          <EntranceView delay={60}>
+            <View style={styles.heroSpacer}>
+              <MinimalHero
+                kcalConsumed={consumedCal}
+                kcalTarget={profile.targetCalories}
+                proteinConsumed={log?.totalProtein || 0}
+                proteinTarget={profile.macroSplit.protein}
+                carbsConsumed={log?.totalCarbs || 0}
+                carbsTarget={profile.macroSplit.carbs}
+                fatConsumed={log?.totalFats || 0}
+                fatTarget={profile.macroSplit.fats}
+                name={displayName.split(' ')[0]}
+              />
+            </View>
+          </EntranceView>
+        ) : dashboardStyle === 'bento' ? (
+          <EntranceView delay={60}>
+            <View style={styles.heroSpacer}>
+              <BentoHero
+                kcalConsumed={consumedCal}
+                kcalTarget={profile.targetCalories}
+                proteinConsumed={log?.totalProtein || 0}
+                proteinTarget={profile.macroSplit.protein}
+                carbsConsumed={log?.totalCarbs || 0}
+                carbsTarget={profile.macroSplit.carbs}
+                fatConsumed={log?.totalFats || 0}
+                fatTarget={profile.macroSplit.fats}
+                name={displayName.split(' ')[0]}
+              />
+            </View>
           </EntranceView>
         ) : (
         <EntranceView delay={60}>
@@ -970,38 +1004,7 @@ export default function DashboardScreen() {
           );
         })()}
 
-        <LinearGradient 
-           colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
-           start={{x:0, y:0}} end={{x:1, y:1}}
-           style={[styles.waterQuickCard, {borderColor: waterAchieved ? 'transparent' : borderColor}]}
-        >
-          <View style={styles.waterInfo}>
-             <View style={[styles.waterIconContainer, waterAchieved ? {backgroundColor: 'rgba(255,255,255,0.3)'} : {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#ebf8ff'}]}>
-               <FontAwesome5 name="tint" size={20} color={waterAchieved ? "#fff" : "#3b82f6"} />
-             </View>
-             <View>
-               <Text style={[styles.waterCardTitle, {color: waterAchieved ? '#fff' : textPrimary}]}>Daily Water</Text>
-               <Text style={[styles.waterCardSub, {color: waterAchieved ? '#ccfbf1' : textSecondary}]}>{water} / {targetWater} glasses</Text>
-             </View>
-          </View>
-          
-          <View style={{alignItems: 'flex-end', justifyContent: 'center'}}>
-             {waterAchieved && (
-                <View style={styles.goalAchievedBadge}>
-                  <FontAwesome5 name="star" size={12} color="#fef08a" solid/>
-                  <Text style={styles.goalAchievedText}>Goal Met!</Text>
-                </View>
-             )}
-             <View style={styles.waterActionRow}>
-               <PressableScale style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
-                 <FontAwesome5 name="minus" size={14} color={waterAchieved ? "#fff" : textSecondary}/>
-               </PressableScale>
-               <PressableScale style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
-                 <FontAwesome5 name="plus" size={14} color={waterAchieved ? "#0f766e" : "#fff"}/>
-               </PressableScale>
-            </View>
-          </View>
-        </LinearGradient>
+        {/* Water card moved below the macros section — see WATER block. */}
 
         <EntranceView delay={240}>
           {/* Quick-add recents strip — only when viewing today */}
@@ -1075,6 +1078,44 @@ export default function DashboardScreen() {
             {renderProgressBar('Carbs', log?.totalCarbs || 0, profile.macroSplit.carbs, palette.macroCarbs, '#ccfbf1')}
             {renderProgressBar('Fats', log?.totalFats || 0, profile.macroSplit.fats, palette.macroFats, '#fef08a')}
           </View>
+
+          {/* WATER — moved below macros. Less critical than calorie/macro
+              tracking, lives here for at-a-glance hydration but doesn't
+              dominate the dashboard. */}
+          <View style={{ marginTop: 18 }}>
+            <LinearGradient
+              colors={waterAchieved ? ['#14b8a6', '#0d9488'] : (isDark ? ['rgba(30, 41, 59, 0.8)', 'rgba(30, 41, 59, 0.8)'] : ['#fff', '#fff'])}
+              start={{x:0, y:0}} end={{x:1, y:1}}
+              style={[styles.waterQuickCard, {borderColor: waterAchieved ? 'transparent' : borderColor}]}
+            >
+              <View style={styles.waterInfo}>
+                <View style={[styles.waterIconContainer, waterAchieved ? {backgroundColor: 'rgba(255,255,255,0.3)'} : {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#ebf8ff'}]}>
+                  <FontAwesome5 name="tint" size={20} color={waterAchieved ? "#fff" : "#3b82f6"} />
+                </View>
+                <View>
+                  <Text style={[styles.waterCardTitle, {color: waterAchieved ? '#fff' : textPrimary}]}>Daily Water</Text>
+                  <Text style={[styles.waterCardSub, {color: waterAchieved ? '#ccfbf1' : textSecondary}]}>{water} / {targetWater} glasses</Text>
+                </View>
+              </View>
+
+              <View style={{alignItems: 'flex-end', justifyContent: 'center'}}>
+                {waterAchieved && (
+                  <View style={styles.goalAchievedBadge}>
+                    <FontAwesome5 name="star" size={12} color="#fef08a" solid/>
+                    <Text style={styles.goalAchievedText}>Goal Met!</Text>
+                  </View>
+                )}
+                <View style={styles.waterActionRow}>
+                  <PressableScale style={[styles.waterBtnIcon, {borderColor: waterAchieved ? 'rgba(255,255,255,0.5)' : borderColor}]} onPress={handleRemoveWater}>
+                    <FontAwesome5 name="minus" size={14} color={waterAchieved ? "#fff" : textSecondary}/>
+                  </PressableScale>
+                  <PressableScale style={[styles.waterBtnIcon, {backgroundColor: waterAchieved ? '#fff' : '#3b82f6', borderColor: waterAchieved ? '#fff' : '#3b82f6'}]} onPress={handleAddWater}>
+                    <FontAwesome5 name="plus" size={14} color={waterAchieved ? "#0f766e" : "#fff"}/>
+                  </PressableScale>
+                </View>
+              </View>
+            </LinearGradient>
+          </View>
         </EntranceView>
 
          <EntranceView delay={300}>
@@ -1118,15 +1159,17 @@ export default function DashboardScreen() {
           </View>
         </View>
 
-        <View style={[styles.logCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
-          {isSelectionMode && selectedFoodIds.length > 0 && (
-            <TouchableOpacity onPress={handleBulkDelete} style={styles.bulkDeleteBar}>
-               <FontAwesome5 name="trash-alt" size={12} color="#fff" style={{marginRight: 8}}/>
-               <Text style={styles.bulkDeleteText}>Delete selected ({selectedFoodIds.length})</Text>
-            </TouchableOpacity>
-          )}
+        {/* Bulk-delete bar lives outside the per-meal cards so it stays
+            anchored at the top regardless of which meal owns selected items. */}
+        {isSelectionMode && selectedFoodIds.length > 0 && (
+          <TouchableOpacity onPress={handleBulkDelete} style={styles.bulkDeleteBarStandalone}>
+             <FontAwesome5 name="trash-alt" size={12} color="#fff" style={{marginRight: 8}}/>
+             <Text style={styles.bulkDeleteText}>Delete selected ({selectedFoodIds.length})</Text>
+          </TouchableOpacity>
+        )}
 
-          {(!log || log.foods.length === 0) ? (
+        {(!log || log.foods.length === 0) ? (
+          <View style={[styles.logCard, {backgroundColor: cardBg, borderColor: borderColor}]}>
             <View style={styles.emptyLogContainer}>
               <View style={[styles.emptyIconCircle, { backgroundColor: palette.primary + '22' }]}>
                 <FontAwesome5 name="utensils" size={20} color={palette.primary} />
@@ -1145,7 +1188,6 @@ export default function DashboardScreen() {
                     <FontAwesome5 name="plus" size={11} color="#fff" style={{marginRight: 8}} />
                     <Text style={styles.emptyCtaText}>Add your first meal</Text>
                   </PressableScale>
-                  {/* Copy yesterday's meals — only when yesterday actually has any */}
                   {yesterdayLog && yesterdayLog.foods.length > 0 && (
                     <PressableScale
                       onPress={async () => {
@@ -1169,23 +1211,48 @@ export default function DashboardScreen() {
                 </View>
               )}
             </View>
-          ) : (
+          </View>
+        ) : (
             visibleMeals.map((mealKey, mealIdx) => {
               const items = groupedFoods[mealKey];
               const sumKcal = items.reduce((a, f) => a + (f.calories || 0), 0);
+              // Per-meal accent color — gives each meal a distinct visual
+              // identity so breakfast/lunch/dinner don't blur together.
+              const mealAccent: Record<string, string> = {
+                breakfast: '#f59e0b', // amber morning
+                lunch:     '#10b981', // emerald midday
+                dinner:    '#a855f7', // purple evening
+                snack:     '#ec4899', // pink between
+                other:     palette.primary,
+              };
+              const accent = mealAccent[mealKey] || palette.primary;
               return (
-                <View key={mealKey} style={{marginBottom: mealIdx === visibleMeals.length - 1 ? 0 : 18}}>
+                <View
+                  key={mealKey}
+                  style={[
+                    styles.mealCard,
+                    {
+                      backgroundColor: cardBg,
+                      borderColor,
+                      marginBottom: mealIdx === visibleMeals.length - 1 ? 0 : 12,
+                      borderLeftColor: accent,
+                    }
+                  ]}
+                >
                   <View style={styles.mealHeaderRow}>
-                    <FontAwesome5 name={mealIcons[mealKey]} size={11} color={textSecondary} style={{marginRight: 7}} />
-                    <Text style={[styles.mealHeaderText, {color: textSecondary}]}>{mealLabels[mealKey].toUpperCase()}</Text>
-                    <Text style={[styles.mealHeaderKcal, {color: textSecondary}]}>{sumKcal} kcal</Text>
-                    {/* Save-as-template — only for today's meals with items in them */}
+                    <View style={[styles.mealHeaderIcon, { backgroundColor: accent + '22' }]}>
+                      <FontAwesome5 name={mealIcons[mealKey]} size={12} color={accent} />
+                    </View>
+                    <Text style={[styles.mealHeaderTextNew, {color: textPrimary}]}>{mealLabels[mealKey]}</Text>
+                    <View style={[styles.mealKcalChip, { backgroundColor: accent + '14', borderColor: accent + '40' }]}>
+                      <Text style={[styles.mealKcalChipText, {color: accent}]}>{sumKcal} kcal</Text>
+                    </View>
                     {isViewingToday && items.length > 0 && (
                       <TouchableOpacity
                         onPress={() => { setSavingMealKey(mealKey); setMealTemplateName(`My ${mealLabels[mealKey].toLowerCase()}`); }}
-                        style={{ marginLeft: 8, padding: 4 }}
+                        style={styles.mealBookmarkBtn}
                       >
-                        <Ionicons name="bookmark-outline" size={14} color={textSecondary} />
+                        <Ionicons name="bookmark-outline" size={15} color={textSecondary} />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -1235,8 +1302,7 @@ export default function DashboardScreen() {
                 </View>
               );
             })
-          )}
-        </View>
+        )}
         </EntranceView>
 
         <View style={styles.versionContainer}>
@@ -1440,6 +1506,9 @@ const styles = StyleSheet.create({
   dayStripIconBtn: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
 
   headerBlock: { marginTop: 5, marginBottom: 20 },
+  /** Bottom margin around the alt-style heroes so the next section
+      (7-day summary / water) doesn't crowd the bottom edge. */
+  heroSpacer: { marginBottom: 22 },
   quoteCard: {
     borderRadius: 16, padding: 16, borderWidth: 1, marginBottom: 18,
     flexDirection: 'column', position: 'relative',
@@ -1478,6 +1547,7 @@ const styles = StyleSheet.create({
   selectBtnText: { fontSize: 13, fontWeight: '800', textTransform: 'uppercase' },
   
   bulkDeleteBar: { backgroundColor: '#ef4444', padding: 12, borderRadius: 12, marginBottom: 15, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  bulkDeleteBarStandalone: { backgroundColor: '#ef4444', padding: 12, borderRadius: 12, marginBottom: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', shadowColor: '#ef4444', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 6 },
   bulkDeleteText: { color: '#fff', fontSize: 13, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
   checkboxContainer: { marginRight: 15, justifyContent: 'center' },
   macrosCard: { borderRadius: 24, padding: 20, marginBottom: 25, shadowColor: '#000', shadowOffset: { width:0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
@@ -1629,9 +1699,41 @@ const styles = StyleSheet.create({
   weekBar: { width: 16, borderRadius: 4 },
   weekDay: { fontSize: 10, fontWeight: '700', marginTop: 6 },
 
-  mealHeaderRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 6 },
+  mealHeaderRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 14 },
   mealHeaderText: { fontSize: 11, fontWeight: '900', letterSpacing: 1, flex: 1 },
   mealHeaderKcal: { fontSize: 11, fontWeight: '700' },
+
+  // ── Per-meal cards (Dashboard v3) ─────────────────────────────────────
+  // Each visible meal gets its own card with a colored left border and a
+  // distinct accent dot — breakfast (amber), lunch (emerald), dinner
+  // (purple), snack (pink). This replaces the single tightly-packed log
+  // card that used to mush all three meals together.
+  mealCard: {
+    borderRadius: 18,
+    padding: 16,
+    paddingLeft: 18,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  mealHeaderIcon: {
+    width: 26, height: 26, borderRadius: 9,
+    justifyContent: 'center', alignItems: 'center',
+    marginRight: 10,
+  },
+  mealHeaderTextNew: {
+    flex: 1, fontSize: 14, fontWeight: '900', letterSpacing: -0.2,
+  },
+  mealKcalChip: {
+    paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 100, borderWidth: 1,
+  },
+  mealKcalChipText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2 },
+  mealBookmarkBtn: { padding: 6, marginLeft: 6 },
   labelDark: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', marginBottom: 6, letterSpacing: 1 },
   inputLight: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, fontSize: 16, fontWeight: '700', marginBottom: 15 },
   macroRow: { flexDirection: 'row', gap: 15 },

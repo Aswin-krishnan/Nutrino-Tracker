@@ -180,8 +180,11 @@ export default function StudioScreen() {
         <EntranceView delay={160}>
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
             <Text style={[styles.cardTitle, { color: c.textPrimary }]}>How your day looks</Text>
-            <Text style={[styles.cardSub, { color: c.textSecondary }]}>Same data, different presentation.</Text>
-            <View style={styles.styleRow}>
+            <Text style={[styles.cardSub, { color: c.textSecondary }]}>Same data, four flavours.</Text>
+
+            {/* 2x2 grid of style options. */}
+            <View style={styles.styleGrid}>
+              {/* Classic */}
               <PressableScale
                 onPress={() => setDashboardStyle('classic')}
                 style={[
@@ -206,6 +209,7 @@ export default function StudioScreen() {
                 )}
               </PressableScale>
 
+              {/* Rings */}
               <PressableScale
                 onPress={() => setDashboardStyle('rings')}
                 style={[
@@ -218,14 +222,68 @@ export default function StudioScreen() {
               >
                 <View style={styles.stylePreview}>
                   <View style={styles.previewRingWrap}>
-                    <View style={[styles.previewRing, { width: 50, height: 50, borderColor: palette.primary }]} />
-                    <View style={[styles.previewRing, { width: 36, height: 36, top: 7, left: 7, borderColor: '#14b8a6' }]} />
-                    <View style={[styles.previewRing, { width: 22, height: 22, top: 14, left: 14, borderColor: '#a855f7' }]} />
+                    <View style={[styles.previewRing, { width: 50, height: 50, borderColor: '#14b8a6' }]} />
+                    <View style={[styles.previewRing, { width: 36, height: 36, top: 7, left: 7, borderColor: palette.primary }]} />
+                    <View style={[styles.previewRing, { width: 22, height: 22, top: 14, left: 14, borderColor: '#f59e0b' }]} />
                   </View>
                 </View>
                 <Text style={[styles.styleName, { color: dashboardStyle === 'rings' ? palette.primary : c.textPrimary }]}>Rings</Text>
                 <Text style={[styles.styleSub, { color: c.textSecondary }]}>Animated rings</Text>
                 {dashboardStyle === 'rings' && (
+                  <View style={[styles.themeActiveBadge, { backgroundColor: palette.primary }]}>
+                    <FontAwesome5 name="check" size={8} color="#fff" />
+                  </View>
+                )}
+              </PressableScale>
+
+              {/* Minimal */}
+              <PressableScale
+                onPress={() => setDashboardStyle('minimal')}
+                style={[
+                  styles.styleCard,
+                  {
+                    borderColor: dashboardStyle === 'minimal' ? palette.primary : c.border,
+                    backgroundColor: dashboardStyle === 'minimal' ? palette.primary + '10' : 'transparent',
+                  },
+                ]}
+              >
+                <View style={styles.stylePreview}>
+                  <Text style={[styles.previewBigNum, { color: c.textPrimary }]}>1,847</Text>
+                  <View style={[styles.previewHairline, { backgroundColor: palette.primary }]} />
+                </View>
+                <Text style={[styles.styleName, { color: dashboardStyle === 'minimal' ? palette.primary : c.textPrimary }]}>Minimal</Text>
+                <Text style={[styles.styleSub, { color: c.textSecondary }]}>Just the number</Text>
+                {dashboardStyle === 'minimal' && (
+                  <View style={[styles.themeActiveBadge, { backgroundColor: palette.primary }]}>
+                    <FontAwesome5 name="check" size={8} color="#fff" />
+                  </View>
+                )}
+              </PressableScale>
+
+              {/* Bento */}
+              <PressableScale
+                onPress={() => setDashboardStyle('bento')}
+                style={[
+                  styles.styleCard,
+                  {
+                    borderColor: dashboardStyle === 'bento' ? palette.primary : c.border,
+                    backgroundColor: dashboardStyle === 'bento' ? palette.primary + '10' : 'transparent',
+                  },
+                ]}
+              >
+                <View style={styles.stylePreview}>
+                  <View style={styles.previewBentoGrid}>
+                    <View style={[styles.previewBentoBig, { backgroundColor: palette.primary }]} />
+                    <View style={styles.previewBentoSmallRow}>
+                      <View style={[styles.previewBentoSmall, { backgroundColor: '#14b8a6' }]} />
+                      <View style={[styles.previewBentoSmall, { backgroundColor: palette.primary + '88' }]} />
+                      <View style={[styles.previewBentoSmall, { backgroundColor: '#f59e0b' }]} />
+                    </View>
+                  </View>
+                </View>
+                <Text style={[styles.styleName, { color: dashboardStyle === 'bento' ? palette.primary : c.textPrimary }]}>Bento</Text>
+                <Text style={[styles.styleSub, { color: c.textSecondary }]}>Stat tiles</Text>
+                {dashboardStyle === 'bento' && (
                   <View style={[styles.themeActiveBadge, { backgroundColor: palette.primary }]}>
                     <FontAwesome5 name="check" size={8} color="#fff" />
                   </View>
@@ -468,16 +526,26 @@ const styles = StyleSheet.create({
   },
 
   styleRow: { flexDirection: 'row', gap: 10 },
+  styleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   styleCard: {
-    flex: 1, padding: 12, borderRadius: 12,
-    borderWidth: 1, alignItems: 'center', minHeight: 110,
+    flexBasis: '47%', flexGrow: 1,
+    padding: 12, borderRadius: 12,
+    borderWidth: 1, alignItems: 'center', minHeight: 120,
   },
-  stylePreview: { height: 56, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  stylePreviewBar: { height: 6, borderRadius: 3 },
+  stylePreview: { height: 56, width: 70, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  stylePreviewBar: { height: 6, borderRadius: 3, alignSelf: 'flex-start' },
   previewRingWrap: { width: 50, height: 50, position: 'relative' },
   previewRing: { position: 'absolute', borderWidth: 4, borderRadius: 25 },
   styleName: { fontSize: 13, fontWeight: '900' },
   styleSub: { fontSize: 10, fontWeight: '500', marginTop: 2 },
+  // Minimal preview — big number, hairline below
+  previewBigNum: { fontSize: 18, fontWeight: '900', letterSpacing: -0.6 },
+  previewHairline: { width: 50, height: 2, borderRadius: 1, marginTop: 4 },
+  // Bento preview — gradient big tile + 3 small tiles
+  previewBentoGrid: { width: 60, gap: 4 },
+  previewBentoBig: { height: 22, borderRadius: 4 },
+  previewBentoSmallRow: { flexDirection: 'row', gap: 3 },
+  previewBentoSmall: { flex: 1, height: 16, borderRadius: 3 },
 
   footHint: {
     fontSize: 11, fontWeight: '600', textAlign: 'center',

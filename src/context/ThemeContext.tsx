@@ -6,11 +6,13 @@ import { Palette, PaletteId, palettes, DEFAULT_PALETTE_ID, colorsFor, PaletteMod
 
 export type ThemeType = 'light' | 'dark';
 /**
- * Dashboard hero style. The classic style (legacy) shows a horizontal kcal
- * progress bar and macro chip row. The "rings" style shows three concentric
- * Apple-Watch-style rings with a center kcal value.
+ * Dashboard hero style — four flavours, all reading the same data:
+ *  - classic: legacy gradient hero with a kcal bar and macro chip row.
+ *  - rings:   3 concentric Apple-Watch rings with a centre kcal value.
+ *  - minimal: ultra-clean Apple-Fitness style — huge number, hairline bar.
+ *  - bento:   Bento-grid: gradient kcal tile + 3-up macro tiles.
  */
-export type DashboardStyle = 'classic' | 'rings';
+export type DashboardStyle = 'classic' | 'rings' | 'minimal' | 'bento';
 /** Personality of the dashboard greeting. */
 export type GreetingStyle = 'classic' | 'formal' | 'casual' | 'hype';
 /** Card padding density. Compact = tighter spacing for power users. */
@@ -105,7 +107,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
       if (savedPalette && savedPalette in palettes) {
         setPaletteIdState(savedPalette as PaletteId);
       }
-      if (savedStyle === 'classic' || savedStyle === 'rings') {
+      if (savedStyle === 'classic' || savedStyle === 'rings' || savedStyle === 'minimal' || savedStyle === 'bento') {
         setDashboardStyleState(savedStyle);
       }
       if (['classic', 'formal', 'casual', 'hype'].includes(savedGreeting || '')) {
