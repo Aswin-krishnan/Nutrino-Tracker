@@ -1,5 +1,6 @@
 import React, { useState, useContext, useMemo, useCallback, useRef, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Alert, Keyboard, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, ScrollView, Keyboard, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
+import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import { FoodItem, CustomFoodTemplate, MealType } from '../../src/types';
 import {
   addFoodToLog,
@@ -152,16 +153,21 @@ export default function AddFoodScreen() {
   };
 
   const handleDeleteMealTemplate = (tpl: MealTemplate) => {
-    Alert.alert('Delete template?', `Remove "${tpl.name}"? Logged meals aren't affected.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          await deleteMealTemplate(tpl.id);
-          setMealTemplates(await getMealTemplates());
-          showToast('Deleted');
-        }
-      }
-    ]);
+    showNutrinoAlert({
+      title: 'Delete template?',
+      message: `Remove "${tpl.name}"? Logged meals aren't affected.`,
+      tone: 'warning',
+      icon: 'trash',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+            await deleteMealTemplate(tpl.id);
+            setMealTemplates(await getMealTemplates());
+            showToast('Deleted');
+          },
+        },
+      ],
+    });
   };
 
   // Theme — driven by active palette
@@ -298,16 +304,21 @@ export default function AddFoodScreen() {
   };
 
   const handleDeleteCustom = (t: CustomFoodTemplate) => {
-    Alert.alert('Delete custom food?', `Remove "${t.name}" from your custom foods? Existing logs aren't affected.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          await deleteCustomFoodTemplate(t.id);
-          setCustomFoods(await getCustomFoodTemplates());
-          showToast('Deleted');
-        }
-      }
-    ]);
+    showNutrinoAlert({
+      title: 'Delete custom food?',
+      message: `Remove "${t.name}" from your custom foods? Existing logs aren't affected.`,
+      tone: 'warning',
+      icon: 'trash',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+            await deleteCustomFoodTemplate(t.id);
+            setCustomFoods(await getCustomFoodTemplates());
+            showToast('Deleted');
+          },
+        },
+      ],
+    });
   };
 
   // Search results — fuzzy scored + filter chip applied. Filters operate on
@@ -438,13 +449,19 @@ export default function AddFoodScreen() {
                         <Text style={[styles.recentHeader, {color: textSecondary, marginBottom: 0}]}>RECENTLY LOGGED</Text>
                         <TouchableOpacity
                           onPress={() => {
-                            Alert.alert('Clear recents?', 'This only clears the recently-logged shortcut list. Your meal log is unaffected.', [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Clear', style: 'destructive', onPress: async () => {
-                                  await clearRecentTemplateIds();
-                                  setRecentIds([]);
-                              }},
-                            ]);
+                            showNutrinoAlert({
+                              title: 'Clear recents?',
+                              message: 'This only clears the recently-logged shortcut list. Your meal log is unaffected.',
+                              tone: 'warning',
+                              buttons: [
+                                { text: 'Cancel', style: 'cancel' },
+                                { text: 'Clear', style: 'destructive', onPress: async () => {
+                                    await clearRecentTemplateIds();
+                                    setRecentIds([]);
+                                  },
+                                },
+                              ],
+                            });
                           }}
                           style={styles.clearRecentsBtn}
                         >

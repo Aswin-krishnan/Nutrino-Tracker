@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image, ScrollView, Animated, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ScrollView, Animated, ActivityIndicator } from 'react-native';
+import { showNutrinoAlert } from '../src/components/NutrinoAlert';
 import { useRouter } from 'expo-router';
 import { saveAuthState, getAuthState, clearAllLocalData } from '../src/utils/storage';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
@@ -66,11 +67,11 @@ export default function LoginScreen() {
     try {
       setLoading(true);
       await sendPasswordResetEmail(auth, email.trim());
-      Alert.alert(
-        'Reset link sent',
-        'Check your inbox (and spam folder) for the reset link.',
-        [{ text: 'OK' }]
-      );
+      showNutrinoAlert({
+        title: 'Reset link sent',
+        message: 'Check your inbox (and spam folder) for the reset link.',
+        tone: 'success',
+      });
       setErrorMessage(null);
     } catch (e: any) {
       console.warn('Firebase Reset Error:', e.code, e.message);
@@ -102,7 +103,12 @@ export default function LoginScreen() {
         await sendEmailVerification(cred.user);
       }
       await signOut(auth);
-      Alert.alert('Sent', `New verification link sent to ${target}.`);
+      showNutrinoAlert({
+        title: 'Verification link sent',
+        message: `Sent a fresh link to ${target}. Check your inbox (and spam folder).`,
+        tone: 'success',
+        icon: 'mail',
+      });
     } catch (e: any) {
       console.warn('Resend error:', e?.code, e?.message);
       setErrorMessage(mapAuthError(e?.code));
@@ -139,11 +145,12 @@ export default function LoginScreen() {
         if (!userCredential.user.emailVerified) {
           await sendEmailVerification(userCredential.user);
           await signOut(auth);
-          Alert.alert(
-            'Verify your email first',
-            'We just sent a fresh verification link to ' + email.trim() + '. Tap it, then come back.',
-            [{ text: 'OK' }]
-          );
+          showNutrinoAlert({
+            title: 'Verify your email first',
+            message: `We just sent a fresh link to ${email.trim()}. Tap it from your inbox, then come back here to sign in.`,
+            tone: 'warning',
+            icon: 'mail',
+          });
           setLoading(false);
           return;
         }
@@ -179,13 +186,14 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }} showsVerticalScrollIndicator={false}>
           <EntranceView duration={500} offsetY={24}>
             <Image source={require('../assets/icon.png')} style={styles.logo} />
+            <Text style={styles.brandName}>Nutrino</Text>
             <Text style={styles.tagline}>Track what you eat. Hit your goals.</Text>
           </EntranceView>
 
           <EntranceView delay={120} duration={520} offsetY={20}>
           <Animated.View style={[styles.card, { transform: [{ translateX: shakeAnim }] }]}>
-            <Text style={styles.title}>Nutrino</Text>
-            <Text style={styles.subtitle}>{isSignUp ? 'Create your account' : 'Welcome back'}</Text>
+            <Text style={styles.title}>{isSignUp ? 'Create account' : 'Welcome back'}</Text>
+            <Text style={styles.subtitle}>{isSignUp ? 'Start tracking in under a minute' : 'Sign in to continue your streak'}</Text>
 
           {/* Verification banner — shown after sign-up to remind user to
               click the link in their inbox before logging in. */}
@@ -311,8 +319,16 @@ export default function LoginScreen() {
         </Animated.View>
         </EntranceView>
 
-        {/* Subtle version footer — useful for support, doesn't dominate */}
-        <Text style={styles.versionFooter}>Nutrino · v{APP_VERSION}</Text>
+        {/* Trust footer + version — small but reassuring */}
+        <EntranceView delay={300}>
+          <View style={styles.footerBlock}>
+            <View style={styles.footerRow}>
+              <Ionicons name="lock-closed" size={11} color="rgba(255,255,255,0.6)" style={{marginRight: 5}} />
+              <Text style={styles.footerSecure}>Secured by Firebase Auth</Text>
+            </View>
+            <Text style={styles.versionFooter}>Nutrino · v{APP_VERSION}</Text>
+          </View>
+        </EntranceView>
         </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
@@ -321,11 +337,12 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20 },
-  logo: { width: 100, height: 100, borderRadius: 24, alignSelf: 'center', marginBottom: 14 },
-  tagline: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 26, letterSpacing: 0.3 },
-  card: { backgroundColor: '#fff', borderRadius: 24, padding: 30, width: '100%', maxWidth: 400, shadowColor: '#000', shadowOffset: { width: 0, height: 15 }, shadowOpacity: 0.2, shadowRadius: 30, elevation: 10 },
-  title: { fontSize: 32, fontWeight: '900', color: '#1a202c', textAlign: 'center', marginBottom: 5, letterSpacing: -1 },
-  subtitle: { fontSize: 14, color: '#718096', textAlign: 'center', marginBottom: 35, fontWeight: '500' },
+  logo: { width: 88, height: 88, borderRadius: 22, alignSelf: 'center', marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.25, shadowRadius: 12, elevation: 6 },
+  brandName: { color: '#fff', fontSize: 28, fontWeight: '900', textAlign: 'center', letterSpacing: -0.8, marginBottom: 4 },
+  tagline: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 28, letterSpacing: 0.3 },
+  card: { backgroundColor: '#fff', borderRadius: 24, padding: 28, width: '100%', maxWidth: 400, shadowColor: '#000', shadowOffset: { width: 0, height: 18 }, shadowOpacity: 0.22, shadowRadius: 32, elevation: 12 },
+  title: { fontSize: 26, fontWeight: '900', color: '#1a202c', textAlign: 'center', marginBottom: 6, letterSpacing: -0.8 },
+  subtitle: { fontSize: 13, color: '#718096', textAlign: 'center', marginBottom: 28, fontWeight: '600' },
   label: { fontSize: 13, fontWeight: '800', color: '#4a5568', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 1 },
   input: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, padding: 16, fontSize: 16, backgroundColor: '#f7fafc', marginBottom: 25, color: '#2d3748', fontWeight: '600' },
   passwordContainer: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, backgroundColor: '#f7fafc', marginBottom: 25 },
@@ -364,5 +381,10 @@ const styles = StyleSheet.create({
   verifyDismissBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10 },
   verifyDismissText: { color: '#94a3b8', fontSize: 12, fontWeight: '700' },
 
-  versionFooter: { color: 'rgba(255,255,255,0.35)', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textAlign: 'center', marginTop: 18 },
+  versionFooter: { color: 'rgba(255,255,255,0.35)', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textAlign: 'center', marginTop: 6 },
+
+  // Trust footer at bottom of login screen
+  footerBlock: { alignItems: 'center', marginTop: 18 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  footerSecure: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
 });

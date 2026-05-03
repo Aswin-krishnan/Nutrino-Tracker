@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Modal, SafeAreaView, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Modal, SafeAreaView, Platform } from 'react-native';
+import { showNutrinoAlert } from '../src/components/NutrinoAlert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -42,13 +43,19 @@ export default function AccountScreen() {
 
   const handleResetPassword = () => {
     if (!email) {
-      Alert.alert('No email on file', "Couldn't find your email — try signing out and back in.");
+      showNutrinoAlert({
+        title: 'No email on file',
+        message: "Couldn't find your email — try signing out and back in.",
+        tone: 'error',
+      });
       return;
     }
-    Alert.alert(
-      'Reset password',
-      `We'll send a reset link to ${email}.`,
-      [
+    showNutrinoAlert({
+      title: 'Reset password',
+      message: `We'll send a reset link to ${email}.`,
+      tone: 'info',
+      icon: 'key',
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Send link',
@@ -56,16 +63,25 @@ export default function AccountScreen() {
             setIsResetting(true);
             try {
               await sendPasswordResetEmail(auth, email);
-              Alert.alert('Link sent', 'Check your inbox (and spam folder).');
+              showNutrinoAlert({
+                title: 'Link sent',
+                message: 'Check your inbox (and spam folder).',
+                tone: 'success',
+                icon: 'mail',
+              });
             } catch (e: any) {
-              Alert.alert('Failed', e.message || "Couldn't send reset link.");
+              showNutrinoAlert({
+                title: 'Failed',
+                message: e.message || "Couldn't send reset link.",
+                tone: 'error',
+              });
             } finally {
               setIsResetting(false);
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   const handleExport = async () => {
@@ -85,40 +101,44 @@ export default function AccountScreen() {
       setExportData(JSON.stringify({ exportedAt: new Date().toISOString(), version: APP_VERSION, data }, null, 2));
       setExportVisible(true);
     } catch (e: any) {
-      Alert.alert('Export failed', e.message || 'Try again.');
+      showNutrinoAlert({ title: 'Export failed', message: e.message || 'Try again.', tone: 'error' });
     } finally {
       setIsExporting(false);
     }
   };
 
   const handleDelete = () => {
-    Alert.alert(
-      'Delete account?',
-      'This permanently removes your account, profile, and all logged data. This cannot be undone.',
-      [
+    showNutrinoAlert({
+      title: 'Delete account?',
+      message: 'This permanently removes your account, profile, and all logged data. This cannot be undone.',
+      tone: 'error',
+      icon: 'trash',
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete forever',
           style: 'destructive',
           onPress: () => {
-            Alert.alert(
-              'Are you absolutely sure?',
-              'Last chance. Your meals, weight history, custom foods, and account credentials will all be erased.',
-              [
+            showNutrinoAlert({
+              title: 'Are you absolutely sure?',
+              message: 'Last chance. Your meals, weight history, custom foods, and account credentials will all be erased.',
+              tone: 'error',
+              icon: 'warning',
+              buttons: [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Yes, delete', style: 'destructive', onPress: actuallyDelete },
-              ]
-            );
+              ],
+            });
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   const actuallyDelete = async () => {
     const user = auth.currentUser;
     if (!user) {
-      Alert.alert('Not signed in', 'Sign in again, then try deleting.');
+      showNutrinoAlert({ title: 'Not signed in', message: 'Sign in again, then try deleting.', tone: 'error' });
       return;
     }
     setIsDeleting(true);
@@ -142,12 +162,13 @@ export default function AccountScreen() {
       router.replace('/login');
     } catch (e: any) {
       if (e?.code === 'auth/requires-recent-login') {
-        Alert.alert(
-          'Sign in again',
-          'For security, account deletion requires a recent sign-in. Sign out, sign back in, then try again.'
-        );
+        showNutrinoAlert({
+          title: 'Sign in again',
+          message: 'For security, account deletion requires a recent sign-in. Sign out, sign back in, then try again.',
+          tone: 'warning',
+        });
       } else {
-        Alert.alert('Delete failed', e?.message || 'Something went wrong.');
+        showNutrinoAlert({ title: 'Delete failed', message: e?.message || 'Something went wrong.', tone: 'error' });
       }
     } finally {
       setIsDeleting(false);
@@ -161,10 +182,12 @@ export default function AccountScreen() {
    * "Wipe local data" action below.
    */
   const handleSignOut = () => {
-    Alert.alert(
-      'Sign out?',
-      'You can sign back in anytime. Your local data stays on this device for fast re-login.',
-      [
+    showNutrinoAlert({
+      title: 'Sign out?',
+      message: 'You can sign back in anytime. Your local data stays on this device for fast re-login.',
+      tone: 'info',
+      icon: 'log-out',
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Sign out',
@@ -174,12 +197,12 @@ export default function AccountScreen() {
               await signOut(auth);
               router.replace('/login');
             } catch (e: any) {
-              Alert.alert('Sign-out failed', e.message || 'Try again.');
+              showNutrinoAlert({ title: 'Sign-out failed', message: e.message || 'Try again.', tone: 'error' });
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   /**
@@ -193,14 +216,20 @@ export default function AccountScreen() {
     try {
       const result = await forceCloudSync();
       if (!result.signedIn) {
-        Alert.alert('Not signed in', 'Sign in first, then try syncing.');
+        showNutrinoAlert({ title: 'Not signed in', message: 'Sign in first, then try syncing.', tone: 'error' });
       } else if (result.failed > 0) {
-        Alert.alert(
-          'Sync partially failed',
-          `Uploaded ${result.synced} item(s); ${result.failed} failed. This usually means your Firestore Security Rules aren't deployed yet. Run \`firebase deploy --only firestore:rules\` from your Mac.`
-        );
+        showNutrinoAlert({
+          title: 'Sync partially failed',
+          message: `Uploaded ${result.synced} item(s); ${result.failed} failed. This usually means your Firestore Security Rules aren't deployed yet. Run "firebase deploy --only firestore:rules" from your Mac.`,
+          tone: 'warning',
+        });
       } else {
-        Alert.alert('All synced', `${result.synced} item(s) uploaded to the cloud.`);
+        showNutrinoAlert({
+          title: 'All synced',
+          message: `${result.synced} item(s) uploaded to the cloud.`,
+          tone: 'success',
+          icon: 'cloud-done',
+        });
       }
     } finally {
       setIsSyncing(false);
@@ -215,17 +244,14 @@ export default function AccountScreen() {
    * Two-step confirmation because it's destructive.
    */
   const handleWipeLocal = () => {
-    Alert.alert(
-      'Wipe local data?',
-      'Deletes everything stored on this device. If your data is backed up to the cloud, it will be re-downloaded on next launch. If it is NOT backed up, it will be permanently lost.',
-      [
+    showNutrinoAlert({
+      title: 'Wipe local data?',
+      message: 'Deletes everything stored on this device. If your data is backed up to the cloud, it will be re-downloaded on next launch. If it is NOT backed up, it will be permanently lost.',
+      tone: 'warning',
+      icon: 'warning',
+      buttons: [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Force sync first',
-          onPress: async () => {
-            await handleForceCloudSync();
-          },
-        },
+        { text: 'Force sync first', onPress: async () => { await handleForceCloudSync(); } },
         {
           text: 'Wipe anyway',
           style: 'destructive',
@@ -233,14 +259,18 @@ export default function AccountScreen() {
             setIsWiping(true);
             try {
               await clearAllLocalData();
-              Alert.alert('Wiped', 'Local cache cleared. Pull-to-refresh on the dashboard to re-download from cloud.');
+              showNutrinoAlert({
+                title: 'Wiped',
+                message: 'Local cache cleared. Pull-to-refresh on the dashboard to re-download from cloud.',
+                tone: 'success',
+              });
             } finally {
               setIsWiping(false);
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   // ─── Render ─────────────────────────────────────────────────────────

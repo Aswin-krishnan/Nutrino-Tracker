@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, Alert, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, Switch, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
+import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { calculateProfileTargets, MACRO_PRESETS, macrosFromPercents } from '../../src/utils/calculations';
 import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState } from '../../src/utils/storage';
@@ -245,7 +246,7 @@ export default function ProfileScreen() {
     const al = (overrides.activityLevel ?? activityLevel) as ActivityLevel;
     const gl = (overrides.goal ?? goal) as GoalType;
     if (isNaN(w) || w <= 0) {
-      Alert.alert('Weight needed', 'Enter your weight first.');
+      showNutrinoAlert({ title: 'Weight needed', message: 'Enter your weight first.', tone: 'warning' });
       return;
     }
 
@@ -342,7 +343,7 @@ export default function ProfileScreen() {
     Keyboard.dismiss();
     const w = parseFloat(todayWeightInput);
     if (isNaN(w) || w <= 0 || w > 500) {
-      Alert.alert('Invalid weight', 'Enter a number between 1 and 500 kg.');
+      showNutrinoAlert({ title: 'Invalid weight', message: 'Enter a number between 1 and 500 kg.', tone: 'error' });
       return;
     }
     setIsLoggingWeight(true);
@@ -363,7 +364,7 @@ export default function ProfileScreen() {
   // ── Single edit-modal config dispatcher ───────────────────────────
 
   type ModalConfig =
-    | { mode: 'numeric'; title: string; subtitle?: string; initial: string; placeholder?: string; suffix?: string; onSave: (v: string) => Promise<void> }
+    | { mode: 'numeric'; title: string; subtitle?: string; initial: string; placeholder?: string; suffix?: string; keyboardType?: 'numeric' | 'default' | 'email-address'; autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; onSave: (v: string) => Promise<void> }
     | { mode: 'picker';  title: string; subtitle?: string; options: EditOption[]; selected: string; onSelect: (v: string) => Promise<void> }
     | null;
 
@@ -374,6 +375,7 @@ export default function ProfileScreen() {
         return {
           mode: 'numeric', title: 'Display name', subtitle: 'Used in your dashboard greeting.',
           initial: name, placeholder: 'e.g. Linesh',
+          keyboardType: 'default', autoCapitalize: 'words',
           onSave: async (v) => { setName(v); closeEdit(); await persistProfile({ name: v }); },
         };
       case 'weight':

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import React, { useState, useEffect, useContext, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, Switch, ScrollView, TouchableOpacity, Platform } from 'react-native';
+import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import * as Notifications from 'expo-notifications';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { saveSettings, getSettings } from '../../src/utils/storage';
@@ -27,10 +28,10 @@ const DEFAULT_MEAL_TIMES: Record<MealKey, MealTime> = {
 const DEFAULT_WATER_START = 8;   // 8 AM
 const DEFAULT_WATER_END = 22;    // 10 PM
 
-const MEAL_CONTENT: Record<MealKey, { title: string; body: string }> = {
-  breakfast: { title: 'Breakfast time 🍳', body: 'Start the day with a balanced meal.' },
-  lunch:     { title: 'Lunch time 🥗',     body: 'Refuel for the afternoon.' },
-  dinner:    { title: 'Dinner time 🌙',    body: 'Wrap up the day with a balanced plate.' },
+const MEAL_CONTENT: Record<MealKey, { title: string; body: string; emoji: string }> = {
+  breakfast: { title: 'Breakfast time 🍳', body: 'Start the day with a balanced meal.', emoji: '🍳' },
+  lunch:     { title: 'Lunch time 🥗',     body: 'Refuel for the afternoon.',           emoji: '🥗' },
+  dinner:    { title: 'Dinner time 🌙',    body: 'Wrap up the day with a balanced plate.', emoji: '🌙' },
 };
 
 const fmt = (h: number, m: number) => {
@@ -51,10 +52,11 @@ export default function RemindersScreen() {
   const [waterStart, setWaterStart] = useState(DEFAULT_WATER_START);
   const [waterEnd, setWaterEnd] = useState(DEFAULT_WATER_END);
   const [activePicker, setActivePicker] = useState<MealKey | 'water_start' | 'water_end' | null>(null);
+  const [permStatus, setPermStatus] = useState<'granted' | 'denied' | 'undetermined' | 'checking'>('checking');
   const insets = useSafeAreaInsets();
   const swipeHandlers = useSwipeBetweenTabs(3); // Reminders = tab 3
 
-  useFocusEffect(useCallback(() => { loadSettings(); }, []));
+  useFocusEffect(useCallback(() => { loadSettings(); checkPermissionStatus(); }, []));
   useEffect(() => { checkPermissions(); }, []);
 
   const loadSettings = async () => {
@@ -65,6 +67,11 @@ export default function RemindersScreen() {
     if (s.mealTimes) setMealTimes({ ...DEFAULT_MEAL_TIMES, ...s.mealTimes });
     if (typeof s.waterStart === 'number') setWaterStart(s.waterStart);
     if (typeof s.waterEnd === 'number') setWaterEnd(s.waterEnd);
+  };
+
+  const checkPermissionStatus = async () => {
+    const { status } = await Notifications.getPermissionsAsync();
+    setPermStatus(status as any);
   };
 
   /** Daily 8 PM nudge: "Don't break your streak — log today!" */
@@ -98,7 +105,12 @@ export default function RemindersScreen() {
 
   const checkPermissions = async () => {
     const { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') await Notifications.requestPermissionsAsync();
+    if (status !== 'granted') {
+      const res = await Notifications.requestPermissionsAsync();
+      setPermStatus(res.status as any);
+    } else {
+      setPermStatus('granted');
+    }
   };
 
   // ───────── Meal scheduling ─────────
@@ -212,8 +224,13 @@ export default function RemindersScreen() {
     const { status: currentStatus } = await Notifications.getPermissionsAsync();
     if (currentStatus !== 'granted') {
       const { status: newStatus } = await Notifications.requestPermissionsAsync();
+      setPermStatus(newStatus as any);
       if (newStatus !== 'granted') {
-        Alert.alert('Notifications off', 'Allow notifications in your phone settings to receive reminders.');
+        showNutrinoAlert({
+          title: 'Notifications off',
+          message: 'Allow notifications in your phone settings to receive Nutrino reminders.',
+          tone: 'warning',
+        });
         return;
       }
     }
@@ -231,7 +248,12 @@ export default function RemindersScreen() {
         seconds: 5,
       } as any,
     });
-    Alert.alert('Test sent', 'A test notification will appear in 5 seconds. Minimize the app to see it.');
+    showNutrinoAlert({
+      title: 'Test sent',
+      message: 'A test notification will appear in 5 seconds. Minimize the app to see it.',
+      tone: 'success',
+      icon: 'notifications',
+    });
   };
 
   // ───────── Theme ─────────
@@ -255,125 +277,225 @@ export default function RemindersScreen() {
     return d;
   })();
 
+  // Active reminder count for the header summary
+  const activeCount = useMemo(() => {
+    let n = 0;
+    if (mealsEnabled) n += 3;                                         // breakfast / lunch / dinner
+    if (waterEnabled) n += Math.max(1, waterEnd - waterStart + 1);     // hourly count
+    if (streakAlertEnabled) n += 1;
+    return n;
+  }, [mealsEnabled, waterEnabled, streakAlertEnabled, waterStart, waterEnd]);
+
+  const waterHours = Math.max(0, waterEnd - waterStart + 1);
+  const totalActiveCategories = (mealsEnabled ? 1 : 0) + (waterEnabled ? 1 : 0) + (streakAlertEnabled ? 1 : 0);
+
   return (
     <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ───────── Header ───────── */}
         <EntranceView>
           <View style={styles.headerBlock}>
-            <Text style={[styles.headerTitle, {color: textPrimary}]}>Reminders</Text>
-            <Text style={[styles.subtext, {color: textSecondary}]}>Pick when Nutrino should nudge you about meals and water.</Text>
-          </View>
-        </EntranceView>
-
-        <EntranceView delay={60}>
-        {/* Meals */}
-        <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor}]}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe'}]}>
-                <FontAwesome5 name="utensils" size={16} color="#3b82f6" />
+            <View style={styles.headerTopRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.headerEyebrow, { color: palette.primary }]}>NOTIFICATIONS</Text>
+                <Text style={[styles.headerTitle, {color: textPrimary}]}>Reminders</Text>
               </View>
-              <View style={{marginLeft: 15, flex: 1}}>
-                <Text style={[styles.settingName, {color: textPrimary}]}>Meal reminders</Text>
-                <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily nudges at the times you choose</Text>
+              <View style={[styles.countPill, { backgroundColor: palette.primary + '18', borderColor: palette.primary + '40' }]}>
+                <Ionicons name="notifications" size={14} color={palette.primary} style={{marginRight: 6}} />
+                <Text style={[styles.countPillText, { color: palette.primary }]}>{activeCount}/day</Text>
               </View>
             </View>
-            <Switch
-              value={mealsEnabled}
-              onValueChange={toggleMealReminders}
-              trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#93c5fd' }}
-              thumbColor={mealsEnabled ? '#3b82f6' : (isDark ? '#94a3b8' : '#fff')}
-            />
+            <Text style={[styles.subtext, {color: textSecondary}]}>
+              Pick when Nutrino should nudge you. Reminders run on your phone — no internet required.
+            </Text>
           </View>
-
-          {mealsEnabled && (
-            <EntranceView offsetY={8} duration={280}>
-              <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
-                {(['breakfast', 'lunch', 'dinner'] as MealKey[]).map((key, idx) => (
-                  <React.Fragment key={key}>
-                    <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker(key)}>
-                      <Text style={[styles.timeLabel, {color: textSecondary}]}>{key.charAt(0).toUpperCase() + key.slice(1)}</Text>
-                      <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(mealTimes[key].hour, mealTimes[key].minute)}</Text>
-                    </TouchableOpacity>
-                    {idx < 2 && <View style={[styles.timeSep, {backgroundColor: borderColor}]} />}
-                  </React.Fragment>
-                ))}
-              </View>
-            </EntranceView>
-          )}
-        </View>
         </EntranceView>
+
+        {/* ───────── Permission warning (only if denied) ───────── */}
+        {permStatus === 'denied' && (
+          <EntranceView delay={40}>
+            <View style={[styles.permWarning, { backgroundColor: isDark ? 'rgba(239,68,68,0.12)' : '#fef2f2', borderColor: isDark ? 'rgba(239,68,68,0.4)' : '#fecaca' }]}>
+              <Ionicons name="alert-circle" size={20} color="#ef4444" style={{marginRight: 10}} />
+              <View style={{flex: 1}}>
+                <Text style={styles.permWarningTitle}>Notifications are off</Text>
+                <Text style={[styles.permWarningBody, { color: isDark ? '#fca5a5' : '#991b1b' }]}>
+                  Enable them in your phone's Settings to receive reminders.
+                </Text>
+              </View>
+            </View>
+          </EntranceView>
+        )}
+
+        {/* ───────── Status summary card ───────── */}
+        <EntranceView delay={50}>
+          <View style={[styles.summaryCard, {backgroundColor: cardBg, borderColor}]}>
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryItem}>
+                <Text style={[styles.summaryNum, { color: mealsEnabled ? '#3b82f6' : textSecondary }]}>{mealsEnabled ? '3' : '0'}</Text>
+                <Text style={[styles.summaryLabel, { color: textSecondary }]}>Meals</Text>
+              </View>
+              <View style={[styles.summaryDivider, { backgroundColor: borderColor }]} />
+              <View style={styles.summaryItem}>
+                <Text style={[styles.summaryNum, { color: waterEnabled ? '#0d9488' : textSecondary }]}>{waterEnabled ? waterHours : 0}</Text>
+                <Text style={[styles.summaryLabel, { color: textSecondary }]}>Water/day</Text>
+              </View>
+              <View style={[styles.summaryDivider, { backgroundColor: borderColor }]} />
+              <View style={styles.summaryItem}>
+                <Text style={[styles.summaryNum, { color: streakAlertEnabled ? '#f97316' : textSecondary }]}>{streakAlertEnabled ? '1' : '0'}</Text>
+                <Text style={[styles.summaryLabel, { color: textSecondary }]}>Streak</Text>
+              </View>
+            </View>
+            {totalActiveCategories === 0 && (
+              <Text style={[styles.summaryHint, { color: textSecondary, borderTopColor: borderColor }]}>
+                Turn on a reminder below to get started.
+              </Text>
+            )}
+          </View>
+        </EntranceView>
+
+        {/* ───────── Section: MEALS ───────── */}
+        <Text style={[styles.sectionLabel, { color: textSecondary }]}>MEAL REMINDERS</Text>
+
+        <EntranceView delay={80}>
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: mealsEnabled ? 4 : 1, borderLeftColor: mealsEnabled ? '#3b82f6' : borderColor}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#dbeafe'}]}>
+                  <FontAwesome5 name="utensils" size={16} color="#3b82f6" />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Daily meal nudges</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>
+                    {mealsEnabled
+                      ? `${fmt(mealTimes.breakfast.hour, mealTimes.breakfast.minute)} · ${fmt(mealTimes.lunch.hour, mealTimes.lunch.minute)} · ${fmt(mealTimes.dinner.hour, mealTimes.dinner.minute)}`
+                      : 'Three nudges a day at the times you choose'}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={mealsEnabled}
+                onValueChange={toggleMealReminders}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#93c5fd' }}
+                thumbColor={mealsEnabled ? '#3b82f6' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}
+              />
+            </View>
+
+            {mealsEnabled && (
+              <EntranceView offsetY={8} duration={280}>
+                <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+                  {(['breakfast', 'lunch', 'dinner'] as MealKey[]).map((key, idx) => (
+                    <React.Fragment key={key}>
+                      <PressableScale style={styles.timeCol} onPress={() => setActivePicker(key)}>
+                        <Text style={styles.timeEmoji}>{MEAL_CONTENT[key].emoji}</Text>
+                        <Text style={[styles.timeLabel, {color: textSecondary}]}>{key.charAt(0).toUpperCase() + key.slice(1)}</Text>
+                        <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(mealTimes[key].hour, mealTimes[key].minute)}</Text>
+                      </PressableScale>
+                      {idx < 2 && <View style={[styles.timeSep, {backgroundColor: borderColor}]} />}
+                    </React.Fragment>
+                  ))}
+                </View>
+                <Text style={[styles.tapHint, { color: textSecondary }]}>Tap a time to change it</Text>
+              </EntranceView>
+            )}
+          </View>
+        </EntranceView>
+
+        {/* ───────── Section: HYDRATION ───────── */}
+        <Text style={[styles.sectionLabel, { color: textSecondary, marginTop: 26 }]}>HYDRATION</Text>
 
         <EntranceView delay={120}>
-        {/* Water */}
-        <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, marginTop: 15}]}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(20, 184, 166, 0.2)' : '#ccfbf1'}]}>
-                <FontAwesome5 name="tint" size={16} color="#0d9488" />
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: waterEnabled ? 4 : 1, borderLeftColor: waterEnabled ? '#14b8a6' : borderColor}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(20, 184, 166, 0.2)' : '#ccfbf1'}]}>
+                  <FontAwesome5 name="tint" size={16} color="#0d9488" />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Hourly water</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>
+                    {waterEnabled
+                      ? `${waterHours} reminders · ${fmt(waterStart, 0)} → ${fmt(waterEnd, 0)}`
+                      : 'Hourly nudge during your active hours'}
+                  </Text>
+                </View>
               </View>
-              <View style={{marginLeft: 15, flex: 1}}>
-                <Text style={[styles.settingName, {color: textPrimary}]}>Hourly water</Text>
-                <Text style={[styles.settingDesc, {color: textSecondary}]}>Hourly nudge during your active hours</Text>
-              </View>
+              <Switch
+                value={waterEnabled}
+                onValueChange={toggleWaterReminders}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#5eead4' }}
+                thumbColor={waterEnabled ? '#14b8a6' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}
+              />
             </View>
-            <Switch
-              value={waterEnabled}
-              onValueChange={toggleWaterReminders}
-              trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#5eead4' }}
-              thumbColor={waterEnabled ? '#14b8a6' : (isDark ? '#94a3b8' : '#fff')}
-            />
-          </View>
 
-          {waterEnabled && (
-            <EntranceView offsetY={8} duration={280}>
-              <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
-                <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_start')}>
-                  <Text style={[styles.timeLabel, {color: textSecondary}]}>Start</Text>
-                  <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterStart, 0)}</Text>
-                </TouchableOpacity>
-                <View style={[styles.timeSep, {backgroundColor: borderColor}]} />
-                <TouchableOpacity style={styles.timeCol} onPress={() => setActivePicker('water_end')}>
-                  <Text style={[styles.timeLabel, {color: textSecondary}]}>End</Text>
-                  <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterEnd, 0)}</Text>
-                </TouchableOpacity>
-              </View>
-            </EntranceView>
-          )}
-        </View>
+            {waterEnabled && (
+              <EntranceView offsetY={8} duration={280}>
+                <View style={[styles.timeRow, {backgroundColor: subtleBg, borderColor}]}>
+                  <PressableScale style={styles.timeCol} onPress={() => setActivePicker('water_start')}>
+                    <Ionicons name="sunny-outline" size={20} color="#0d9488" style={{marginBottom: 4}} />
+                    <Text style={[styles.timeLabel, {color: textSecondary}]}>Start</Text>
+                    <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterStart, 0)}</Text>
+                  </PressableScale>
+                  <View style={[styles.timeSep, {backgroundColor: borderColor}]} />
+                  <PressableScale style={styles.timeCol} onPress={() => setActivePicker('water_end')}>
+                    <Ionicons name="moon-outline" size={20} color="#0d9488" style={{marginBottom: 4}} />
+                    <Text style={[styles.timeLabel, {color: textSecondary}]}>End</Text>
+                    <Text style={[styles.timeValue, {color: textPrimary}]}>{fmt(waterEnd, 0)}</Text>
+                  </PressableScale>
+                </View>
+                <View style={styles.quietRow}>
+                  <Ionicons name="moon" size={11} color={textSecondary} style={{marginRight: 5}} />
+                  <Text style={[styles.tapHint, { color: textSecondary, marginTop: 0 }]}>
+                    Quiet hours: {fmt(waterEnd, 0)} → {fmt(waterStart, 0)} (no nudges)
+                  </Text>
+                </View>
+              </EntranceView>
+            )}
+          </View>
         </EntranceView>
 
-        {/* Streak-at-risk: 8 PM daily nudge */}
+        {/* ───────── Section: STREAK ───────── */}
+        <Text style={[styles.sectionLabel, { color: textSecondary, marginTop: 26 }]}>MOTIVATION</Text>
+
         <EntranceView delay={150}>
-        <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, marginTop: 15}]}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(249,115,22,0.2)' : '#fed7aa'}]}>
-                <FontAwesome5 name="fire" size={16} color={'#f97316'} solid />
+          <View style={[styles.settingCard, {backgroundColor: cardBg, borderColor, borderLeftWidth: streakAlertEnabled ? 4 : 1, borderLeftColor: streakAlertEnabled ? '#f97316' : borderColor}]}>
+            <View style={styles.settingRow}>
+              <View style={styles.settingInfo}>
+                <View style={[styles.iconWrap, {backgroundColor: isDark ? 'rgba(249,115,22,0.2)' : '#ffedd5'}]}>
+                  <FontAwesome5 name="fire" size={16} color={'#f97316'} solid />
+                </View>
+                <View style={{marginLeft: 14, flex: 1}}>
+                  <Text style={[styles.settingName, {color: textPrimary}]}>Don't break your streak</Text>
+                  <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily 8 PM nudge if you haven't logged yet</Text>
+                </View>
               </View>
-              <View style={{marginLeft: 15, flex: 1}}>
-                <Text style={[styles.settingName, {color: textPrimary}]}>Don't break your streak</Text>
-                <Text style={[styles.settingDesc, {color: textSecondary}]}>Daily 8 PM nudge to log if you haven't already</Text>
-              </View>
+              <Switch
+                value={streakAlertEnabled}
+                onValueChange={toggleStreakAlert}
+                trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#fdba74' }}
+                thumbColor={streakAlertEnabled ? '#f97316' : (isDark ? '#94a3b8' : '#fff')}
+                ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}
+              />
             </View>
-            <Switch
-              value={streakAlertEnabled}
-              onValueChange={toggleStreakAlert}
-              trackColor={{ false: isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1', true: '#fdba74' }}
-              thumbColor={streakAlertEnabled ? '#f97316' : (isDark ? '#94a3b8' : '#fff')}
-            />
           </View>
-        </View>
         </EntranceView>
 
-        <EntranceView delay={210}>
-        <PressableScale
-          style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
-          onPress={sendTestNotification}
-        >
-          <Ionicons name="notifications-outline" size={16} color="#3b82f6" style={{marginRight: 10}} />
-          <Text style={styles.diagnosticText}>Send a test notification</Text>
-        </PressableScale>
+        {/* ───────── Test notification ───────── */}
+        <EntranceView delay={200}>
+          <PressableScale
+            style={[styles.diagnosticBtn, {backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#eff6ff', borderColor: isDark ? 'rgba(59, 130, 246, 0.4)' : '#bfdbfe'}]}
+            onPress={sendTestNotification}
+          >
+            <Ionicons name="paper-plane-outline" size={16} color="#3b82f6" style={{marginRight: 10}} />
+            <Text style={styles.diagnosticText}>Send test notification</Text>
+          </PressableScale>
+          <Text style={[styles.tapHint, { color: textSecondary, marginTop: 8, textAlign: 'center' }]}>
+            Verify everything's working. Arrives in ~5 seconds.
+          </Text>
         </EntranceView>
 
         <View style={{height: 60}}/>
@@ -399,23 +521,96 @@ export default function RemindersScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20 },
-  headerBlock: { marginTop: 15, marginBottom: 25 },
+
+  // ───────── Header ─────────
+  headerBlock: { marginTop: 8, marginBottom: 18 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  headerEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 },
   headerTitle: { fontSize: 36, fontWeight: '900', letterSpacing: -1 },
-  subtext: { fontSize: 15, marginTop: 8, lineHeight: 22, fontWeight: '500' },
+  subtext: { fontSize: 14, marginTop: 8, lineHeight: 21, fontWeight: '500' },
+  countPill: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 12, paddingVertical: 7,
+    borderRadius: 100, borderWidth: 1,
+    marginTop: 6,
+  },
+  countPillText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.3 },
 
-  settingCard: { borderRadius: 24, padding: 20, shadowColor: '#000', shadowOffset: { width:0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 15, elevation: 4, borderWidth: 1 },
-  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 },
+  // ───────── Permission warning ─────────
+  permWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  permWarningTitle: { fontSize: 13, fontWeight: '900', color: '#ef4444' },
+  permWarningBody: { fontSize: 12, fontWeight: '600', marginTop: 2, lineHeight: 17 },
+
+  // ───────── Summary card ─────────
+  summaryCard: {
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+    marginBottom: 8,
+  },
+  summaryRow: { flexDirection: 'row', alignItems: 'center' },
+  summaryItem: { flex: 1, alignItems: 'center' },
+  summaryNum: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
+  summaryLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 2 },
+  summaryDivider: { width: 1, height: 32 },
+  summaryHint: {
+    fontSize: 12, fontWeight: '500', textAlign: 'center',
+    marginTop: 14, paddingTop: 12, borderTopWidth: 1,
+  },
+
+  // ───────── Section labels ─────────
+  sectionLabel: {
+    fontSize: 11, fontWeight: '900', letterSpacing: 1.5,
+    marginTop: 22, marginBottom: 10, paddingHorizontal: 4,
+  },
+
+  // ───────── Setting cards ─────────
+  settingCard: {
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 3,
+    borderWidth: 1,
+  },
+  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   settingInfo: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  iconWrap: { padding: 12, borderRadius: 16 },
-  settingName: { fontSize: 17, fontWeight: '800', marginBottom: 4 },
-  settingDesc: { fontSize: 13, fontWeight: '500' },
+  iconWrap: { padding: 11, borderRadius: 14 },
+  settingName: { fontSize: 16, fontWeight: '800', marginBottom: 3 },
+  settingDesc: { fontSize: 12, fontWeight: '500', lineHeight: 17 },
 
-  timeRow: { flexDirection: 'row', borderRadius: 16, marginTop: 14, paddingVertical: 14, borderWidth: 1 },
+  // ───────── Time picker rows ─────────
+  timeRow: {
+    flexDirection: 'row', borderRadius: 14, marginTop: 14,
+    paddingVertical: 14, borderWidth: 1,
+  },
   timeCol: { flex: 1, alignItems: 'center', paddingVertical: 4 },
   timeSep: { width: 1, marginVertical: 4 },
-  timeLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 },
-  timeValue: { fontSize: 16, fontWeight: '800' },
+  timeEmoji: { fontSize: 18, marginBottom: 4 },
+  timeLabel: { fontSize: 10, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
+  timeValue: { fontSize: 15, fontWeight: '800' },
+  tapHint: { fontSize: 11, fontWeight: '600', marginTop: 8, textAlign: 'center', fontStyle: 'italic' },
+  quietRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 8 },
 
-  diagnosticBtn: { marginTop: 20, padding: 15, borderRadius: 16, borderWidth: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  diagnosticText: { color: '#3b82f6', fontSize: 14, fontWeight: '700' },
+  // ───────── Test button ─────────
+  diagnosticBtn: {
+    marginTop: 22, padding: 14, borderRadius: 14,
+    borderWidth: 1, flexDirection: 'row',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  diagnosticText: { color: '#3b82f6', fontSize: 13, fontWeight: '800', letterSpacing: 0.3 },
 });

@@ -1,5 +1,6 @@
 import React, { useState, useContext } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { showNutrinoAlert } from '../src/components/NutrinoAlert';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
@@ -44,7 +45,7 @@ export default function OnboardingScreen() {
     const h = parseFloat(height);
     const a = parseInt(age);
     if (isNaN(w) || isNaN(h) || isNaN(a)) {
-      Alert.alert('Missing info', 'Fill in weight, height, and age first.');
+      showNutrinoAlert({ title: 'Missing info', message: 'Fill in weight, height, and age first.', tone: 'warning' });
       setStep(1);
       return;
     }

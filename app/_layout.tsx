@@ -9,6 +9,7 @@ import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NutrinoAlertHost } from '../src/components/NutrinoAlert';
 
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -177,6 +178,11 @@ function NavigationShell({
           />
         </Animated.View>
       )}
+
+      {/* Branded alert overlay — replaces native Alert.alert. Mounted at the
+          root so any screen can call `showNutrinoAlert(...)` and have it
+          render above everything. */}
+      <NutrinoAlertHost />
     </View>
   );
 }

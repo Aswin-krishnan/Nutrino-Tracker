@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useContext, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Alert, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
+import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import { useFocusEffect } from 'expo-router';
 import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
@@ -234,9 +235,9 @@ export default function DashboardScreen() {
     try {
       setRefreshing(true);
       await loadData();
-      Alert.alert('Synced', 'Latest data pulled from the cloud.');
+      showNutrinoAlert({ title: 'Synced', message: 'Latest data pulled from the cloud.', tone: 'success', icon: 'cloud-done' });
     } catch (e) {
-      Alert.alert("Sync failed", "Check your internet connection.");
+      showNutrinoAlert({ title: 'Sync failed', message: 'Check your internet connection.', tone: 'error' });
     } finally {
       setRefreshing(false);
     }
@@ -381,16 +382,22 @@ export default function DashboardScreen() {
 
   const deleteFood = async () => {
     if (!editingFood) return;
-    Alert.alert('Delete this entry?', `Remove "${editingFood.name}" from your log?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-          const dateStr = getLocalDateString(currentDate);
-          await removeFoodFromLog(dateStr, editingFood.id);
-          setEditingFood(null);
-          loadData();
-        }
-      }
-    ]);
+    showNutrinoAlert({
+      title: 'Delete this entry?',
+      message: `Remove "${editingFood.name}" from your log?`,
+      tone: 'warning',
+      icon: 'trash',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+            const dateStr = getLocalDateString(currentDate);
+            await removeFoodFromLog(dateStr, editingFood.id);
+            setEditingFood(null);
+            loadData();
+          }
+        },
+      ],
+    });
   };
 
   const toggleSelection = (id: string) => {
@@ -401,16 +408,23 @@ export default function DashboardScreen() {
 
   const handleBulkDelete = async () => {
     if (selectedFoodIds.length === 0) return;
-    Alert.alert('Delete entries?', `Remove ${selectedFoodIds.length} items from your log?`, [
-       { text: 'Cancel', style: 'cancel' },
-       { text: 'Delete', style: 'destructive', onPress: async () => {
-           const dateStr = getLocalDateString(currentDate);
-           await removeMultipleFoodsFromLog(dateStr, selectedFoodIds);
-           setSelectedFoodIds([]);
-           setIsSelectionMode(false);
-           loadData();
-       }}
-    ]);
+    showNutrinoAlert({
+      title: 'Delete entries?',
+      message: `Remove ${selectedFoodIds.length} items from your log?`,
+      tone: 'warning',
+      icon: 'trash',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: async () => {
+            const dateStr = getLocalDateString(currentDate);
+            await removeMultipleFoodsFromLog(dateStr, selectedFoodIds);
+            setSelectedFoodIds([]);
+            setIsSelectionMode(false);
+            loadData();
+          }
+        },
+      ],
+    });
   };
 
   // Group log entries by meal for the timeline; falls back to "Logged" for

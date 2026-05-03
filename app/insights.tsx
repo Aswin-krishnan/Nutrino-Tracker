@@ -26,18 +26,28 @@ export default function InsightsScreen() {
   const [weights, setWeights] = useState<WeightEntry[]>([]);
 
   useEffect(() => {
+    // Guard against setting state after the user navigates away mid-load
+    let alive = true;
     (async () => {
-      const [prof, weightHist] = await Promise.all([
-        getProfile(),
-        getWeightHistory({ localOnly: true }),
-      ]);
-      setProfile(prof);
-      setWeights(weightHist);
-      const dates = getRecentDateStrings(30);
-      const ls = await Promise.all(dates.map(d => getDailyLog(d)));
-      setLogs(ls);
-      setLoading(false);
+      try {
+        const [prof, weightHist] = await Promise.all([
+          getProfile(),
+          getWeightHistory({ localOnly: true }),
+        ]);
+        if (!alive) return;
+        setProfile(prof);
+        setWeights(weightHist);
+        const dates = getRecentDateStrings(30);
+        const ls = await Promise.all(dates.map(d => getDailyLog(d)));
+        if (!alive) return;
+        setLogs(ls);
+      } catch (e) {
+        console.warn('Insights load failed:', e);
+      } finally {
+        if (alive) setLoading(false);
+      }
     })();
+    return () => { alive = false; };
   }, []);
 
   // Stats derived from the 30-day window

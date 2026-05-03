@@ -36,6 +36,11 @@ interface NumericProps extends BaseProps {
   initial: string;
   placeholder?: string;
   suffix?: string;
+  /** Override the keyboard. `'default'` is correct for text fields like
+   *  name; `'numeric'` (default) is correct for weights, kcal, etc. */
+  keyboardType?: 'numeric' | 'default' | 'email-address';
+  /** Auto-capitalize behaviour. Defaults to 'none'. Set to 'words' for names. */
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   onSave: (value: string) => void;
 }
 
@@ -130,7 +135,8 @@ export const EditStatModal: React.FC<Props> = (props) => {
                 onChangeText={setDraft}
                 placeholder={props.placeholder}
                 placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
+                keyboardType={props.keyboardType ?? 'numeric'}
+                autoCapitalize={props.autoCapitalize ?? 'none'}
                 selectTextOnFocus
               />
               {props.suffix && <Text style={[styles.suffix, { color: colors.textSecondary }]}>{props.suffix}</Text>}
