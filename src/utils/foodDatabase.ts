@@ -241,12 +241,12 @@ export const LOCAL_FOOD_DB: CustomFoodTemplate[] = [
   { id: 'e_oml', name: 'Omelette', baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 60, baseCalories: 100, baseProtein: 6.5, baseCarbs: 1, baseFats: 8 },
   { id: 'e_roast', name: 'Egg Roast', baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 100, baseCalories: 180, baseProtein: 9, baseCarbs: 5, baseFats: 13 },
   { id: 'e_bhurji', name: 'Egg Bhurji', baseQuantity: 100, baseUnit: 'grams', baseCalories: 165, baseProtein: 11, baseCarbs: 4, baseFats: 12 },
-  { id: 'bev_tea', name: 'Tea', baseQuantity: 100, baseUnit: 'ml', baseCalories: 30, baseProtein: 1, baseCarbs: 5, baseFats: 0.8 },
+  { id: 'bev_tea', name: 'Tea (with milk + sugar)', baseQuantity: 100, baseUnit: 'ml', baseCalories: 50, baseProtein: 1.7, baseCarbs: 8, baseFats: 1.5 },
   { id: 'bev_black_tea', name: 'Black Tea', baseQuantity: 100, baseUnit: 'ml', baseCalories: 1, baseProtein: 0, baseCarbs: 0, baseFats: 0 },
   { id: 'bev_milk_tea', name: 'Milk Tea', baseQuantity: 100, baseUnit: 'ml', baseCalories: 50, baseProtein: 1.7, baseCarbs: 8, baseFats: 1.5 },
   { id: 'bev_green_tea', name: 'Green Tea', baseQuantity: 100, baseUnit: 'ml', baseCalories: 1, baseProtein: 0, baseCarbs: 0, baseFats: 0 },
   { id: 'bev_lemon_tea', name: 'Lemon Tea', baseQuantity: 100, baseUnit: 'ml', baseCalories: 2, baseProtein: 0, baseCarbs: 0.5, baseFats: 0 },
-  { id: 'bev_coffee', name: 'Coffee', baseQuantity: 100, baseUnit: 'ml', baseCalories: 35, baseProtein: 1, baseCarbs: 5, baseFats: 1 },
+  { id: 'bev_coffee', name: 'Coffee (with milk + sugar)', baseQuantity: 100, baseUnit: 'ml', baseCalories: 50, baseProtein: 1.5, baseCarbs: 8, baseFats: 1.5 },
   { id: 'bev_black_coffee', name: 'Black Coffee', baseQuantity: 100, baseUnit: 'ml', baseCalories: 2, baseProtein: 0, baseCarbs: 0, baseFats: 0 },
   { id: 'bev_cold_coffee', name: 'Cold Coffee', baseQuantity: 100, baseUnit: 'ml', baseCalories: 80, baseProtein: 2.5, baseCarbs: 12, baseFats: 2.5 },
   { id: 's_sugar', name: 'Sugar', baseQuantity: 1, baseUnit: 'tsp', gramsPerPiece: 5, baseCalories: 19, baseProtein: 0, baseCarbs: 5, baseFats: 0 },
@@ -287,12 +287,9 @@ export const LOCAL_FOOD_DB: CustomFoodTemplate[] = [
   { id: 'c_thoran_beans', name: 'Thoran Beans', baseQuantity: 100, baseUnit: 'grams', baseCalories: 90, baseProtein: 3, baseCarbs: 8, baseFats: 5 },
   { id: 'c_thoran_cabbage', name: 'Thoran Cabbage', baseQuantity: 100, baseUnit: 'grams', baseCalories: 80, baseProtein: 2, baseCarbs: 6, baseFats: 5 },
   { id: 'c_thoran_carrot', name: 'Thoran Carrot', baseQuantity: 100, baseUnit: 'grams', baseCalories: 85, baseProtein: 1.5, baseCarbs: 10, baseFats: 4 },
-  { id: 'd_milk_full_cream', name: 'Milk Full Cream', baseQuantity: 100, baseUnit: 'ml', baseCalories: 62, baseProtein: 3.2, baseCarbs: 4.8, baseFats: 3.4 },
   { id: 'd_milk_toned', name: 'Milk Toned', baseQuantity: 100, baseUnit: 'ml', baseCalories: 58, baseProtein: 3.2, baseCarbs: 4.8, baseFats: 3.0 },
   { id: 'd_milk_skimmed', name: 'Milk Skimmed', baseQuantity: 100, baseUnit: 'ml', baseCalories: 35, baseProtein: 3.4, baseCarbs: 5, baseFats: 0.1 },
-  { id: 'd_curd_plain', name: 'Curd Plain', baseQuantity: 100, baseUnit: 'grams', baseCalories: 61, baseProtein: 3.5, baseCarbs: 4.5, baseFats: 3.1 },
   { id: 'd_curd_low_fat', name: 'Curd Low Fat', baseQuantity: 100, baseUnit: 'grams', baseCalories: 45, baseProtein: 4, baseCarbs: 5, baseFats: 1 },
-  { id: 'd_paneer_full_fat', name: 'Paneer Full Fat', baseQuantity: 100, baseUnit: 'grams', baseCalories: 265, baseProtein: 18, baseCarbs: 1.2, baseFats: 21 },
   { id: 'd_paneer_low_fat', name: 'Paneer Low Fat', baseQuantity: 100, baseUnit: 'grams', baseCalories: 100, baseProtein: 15, baseCarbs: 2, baseFats: 3 },
   { id: 'bev_coca_cola', name: 'Coca Cola', baseQuantity: 100, baseUnit: 'ml', baseCalories: 43, baseProtein: 0, baseCarbs: 10.6, baseFats: 0 },
   { id: 'bev_coca_cola_zero', name: 'Coca Cola Zero', baseQuantity: 100, baseUnit: 'ml', baseCalories: 0, baseProtein: 0, baseCarbs: 0, baseFats: 0 },
@@ -311,13 +308,11 @@ export const LOCAL_FOOD_DB: CustomFoodTemplate[] = [
   { id: 'sn_pringles_orig', name: 'Pringles Original', baseQuantity: 100, baseUnit: 'grams', baseCalories: 522, baseProtein: 4, baseCarbs: 51, baseFats: 33 },
   { id: 'sn_haldiram_moong', name: 'Haldiram Moong Dal', baseQuantity: 100, baseUnit: 'grams', baseCalories: 450, baseProtein: 20, baseCarbs: 50, baseFats: 18 },
   { id: 'b_oreo', name: 'Oreo Biscuit', baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 10, baseCalories: 48, baseProtein: 0.5, baseCarbs: 7, baseFats: 2 },
-  { id: 'b_jam_mixed', name: 'Jam Mixed Fruit', baseQuantity: 100, baseUnit: 'grams', baseCalories: 250, baseProtein: 0.4, baseCarbs: 65, baseFats: 0 },
   { id: 'b_jam_straw', name: 'Jam Strawberry', baseQuantity: 100, baseUnit: 'grams', baseCalories: 250, baseProtein: 0.4, baseCarbs: 65, baseFats: 0 },
   { id: 'd_ice_vanilla', name: 'Ice Cream Vanilla', baseQuantity: 100, baseUnit: 'grams', baseCalories: 207, baseProtein: 3.5, baseCarbs: 24, baseFats: 11 },
   { id: 'd_ice_choc', name: 'Ice Cream Chocolate', baseQuantity: 100, baseUnit: 'grams', baseCalories: 216, baseProtein: 3.8, baseCarbs: 28, baseFats: 10 },
   { id: 'd_ice_straw', name: 'Ice Cream Strawberry', baseQuantity: 100, baseUnit: 'grams', baseCalories: 192, baseProtein: 3.2, baseCarbs: 24, baseFats: 9 },
   { id: 'sn_maxvita_10', name: 'Maxvita Potato Chips (10 Rs)', baseQuantity: 1, baseUnit: 'packet', gramsPerPiece: 25, baseCalories: 135, baseProtein: 1.5, baseCarbs: 13, baseFats: 8.5 },
-  { id: 'g_ck_breast_cooked', name: 'Chicken Breast (Cooked)', baseQuantity: 100, baseUnit: 'grams', baseCalories: 165, baseProtein: 31, baseCarbs: 0, baseFats: 3.6 },
   { id: 'g_ck_cooked', name: 'Chicken (Cooked)', baseQuantity: 100, baseUnit: 'grams', baseCalories: 215, baseProtein: 26, baseCarbs: 0, baseFats: 11 },
   // Pulses & Legumes
   { id: 'p_green_gram', name: 'Green Gram', baseQuantity: 100, baseUnit: 'grams', baseCalories: 335, baseProtein: 24, baseCarbs: 59, baseFats: 1.2 },
@@ -352,5 +347,83 @@ export const LOCAL_FOOD_DB: CustomFoodTemplate[] = [
   { id: 's_sesame', name: 'Sesame Seeds', baseQuantity: 100, baseUnit: 'grams', baseCalories: 569, baseProtein: 17, baseCarbs: 24.5, baseFats: 50 },
   { id: 's_pumpkin', name: 'Pumpkin Seeds', baseQuantity: 100, baseUnit: 'grams', baseCalories: 550, baseProtein: 27, baseCarbs: 15, baseFats: 45 },
   { id: 's_sunflower', name: 'Sunflower Seeds', baseQuantity: 100, baseUnit: 'grams', baseCalories: 583, baseProtein: 20, baseCarbs: 22, baseFats: 53.5 },
-  { id: 'n_pistachios', name: 'Pistachios', baseQuantity: 100, baseUnit: 'grams', baseCalories: 567, baseProtein: 20.5, baseCarbs: 28, baseFats: 45 }
+  { id: 'n_pistachios', name: 'Pistachios', baseQuantity: 100, baseUnit: 'grams', baseCalories: 567, baseProtein: 20.5, baseCarbs: 28, baseFats: 45 },
+
+  // ───── Indian breads (piece-based) ─────
+  { id: 'b_naan',           name: 'Naan',                baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 80,  baseCalories: 220, baseProtein: 6,    baseCarbs: 35, baseFats: 6 },
+  { id: 'b_butter_naan',    name: 'Butter Naan',         baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 90,  baseCalories: 290, baseProtein: 7,    baseCarbs: 38, baseFats: 12 },
+  { id: 'b_roti',           name: 'Roti',                baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 40,  baseCalories: 110, baseProtein: 3.5,  baseCarbs: 22, baseFats: 1.5 },
+  { id: 'b_aloo_paratha',   name: 'Aloo Paratha',        baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 150, baseCalories: 320, baseProtein: 7,    baseCarbs: 45, baseFats: 12 },
+  { id: 'b_paratha',        name: 'Plain Paratha',       baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 80,  baseCalories: 260, baseProtein: 5,    baseCarbs: 36, baseFats: 11 },
+
+  // ───── Indian breakfast extras ─────
+  { id: 'b_poha',           name: 'Poha',                baseQuantity: 100, baseUnit: 'grams', baseCalories: 130, baseProtein: 3,    baseCarbs: 25, baseFats: 2 },
+  { id: 'b_khichdi',        name: 'Khichdi',             baseQuantity: 100, baseUnit: 'grams', baseCalories: 140, baseProtein: 5,    baseCarbs: 22, baseFats: 3 },
+  { id: 'b_vada',           name: 'Medu Vada',           baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 50,  baseCalories: 165, baseProtein: 5,   baseCarbs: 14, baseFats: 10 },
+  { id: 'b_pongal',         name: 'Pongal',              baseQuantity: 100, baseUnit: 'grams', baseCalories: 130, baseProtein: 4,    baseCarbs: 22, baseFats: 3 },
+
+  // ───── Indian snacks (chaat / fried) ─────
+  { id: 'sn_samosa',        name: 'Samosa',              baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 50,  baseCalories: 160, baseProtein: 3,   baseCarbs: 18, baseFats: 9 },
+  { id: 'sn_vada_pav',      name: 'Vada Pav',            baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 150, baseCalories: 290, baseProtein: 7,   baseCarbs: 40, baseFats: 12 },
+  { id: 'sn_pakora',        name: 'Onion Pakora',        baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 25,  baseCalories: 70,  baseProtein: 1.5, baseCarbs: 7,  baseFats: 4 },
+  { id: 'sn_bhel',          name: 'Bhel Puri',           baseQuantity: 100, baseUnit: 'grams', baseCalories: 250, baseProtein: 6,    baseCarbs: 40, baseFats: 8 },
+  { id: 'sn_pani_puri',     name: 'Pani Puri',           baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 15,  baseCalories: 30,  baseProtein: 0.5, baseCarbs: 5,  baseFats: 1 },
+  { id: 'sn_dhokla',        name: 'Dhokla',              baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 30,  baseCalories: 50,  baseProtein: 2,   baseCarbs: 8,  baseFats: 1.5 },
+  { id: 'sn_kachori',       name: 'Kachori',             baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 80,  baseCalories: 270, baseProtein: 5,   baseCarbs: 28, baseFats: 16 },
+  { id: 'sn_aloo_tikki',    name: 'Aloo Tikki',          baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 70,  baseCalories: 130, baseProtein: 2,   baseCarbs: 16, baseFats: 7 },
+
+  // ───── Indian sweets ─────
+  { id: 'sw_gulab_jamun',   name: 'Gulab Jamun',         baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 30,  baseCalories: 130, baseProtein: 2,   baseCarbs: 18, baseFats: 6 },
+  { id: 'sw_jalebi',        name: 'Jalebi',              baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 30,  baseCalories: 110, baseProtein: 0.8, baseCarbs: 23, baseFats: 2 },
+  { id: 'sw_kheer',         name: 'Kheer',               baseQuantity: 100, baseUnit: 'grams', baseCalories: 140, baseProtein: 4,    baseCarbs: 22, baseFats: 4 },
+  { id: 'sw_halwa',         name: 'Carrot Halwa',        baseQuantity: 100, baseUnit: 'grams', baseCalories: 220, baseProtein: 4,    baseCarbs: 28, baseFats: 11 },
+  { id: 'sw_ladoo',         name: 'Besan Ladoo',         baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 40,  baseCalories: 200, baseProtein: 4,   baseCarbs: 24, baseFats: 10 },
+
+  // ───── Cooked lentils / legumes ─────
+  // (raw versions like p_toor_dal / p_white_chana / p_rajma already exist —
+  // these are cooked, much lower kcal density due to absorbed water)
+  { id: 'l_dal',            name: 'Dal (cooked)',        baseQuantity: 100, baseUnit: 'grams', baseCalories: 110, baseProtein: 7,   baseCarbs: 16, baseFats: 1 },
+  { id: 'l_chana',          name: 'Chickpeas (cooked)',  baseQuantity: 100, baseUnit: 'grams', baseCalories: 165, baseProtein: 9,   baseCarbs: 27, baseFats: 3 },
+  { id: 'l_rajma_cooked',   name: 'Rajma (cooked)',      baseQuantity: 100, baseUnit: 'grams', baseCalories: 130, baseProtein: 9,   baseCarbs: 22, baseFats: 0.5 },
+  { id: 'l_sprouts',        name: 'Sprouts',             baseQuantity: 100, baseUnit: 'grams', baseCalories: 30,  baseProtein: 3,   baseCarbs: 6,  baseFats: 0.2 },
+
+  // ───── Western / fast food ─────
+  { id: 'ff_veg_burger',    name: 'Veg Burger',          baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 200, baseCalories: 480, baseProtein: 12,  baseCarbs: 60, baseFats: 22 },
+  { id: 'ff_pizza_slice',   name: 'Pizza Slice',         baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 120, baseCalories: 280, baseProtein: 12,  baseCarbs: 35, baseFats: 10 },
+  { id: 'ff_pasta',         name: 'Pasta (cooked)',      baseQuantity: 100, baseUnit: 'grams', baseCalories: 160, baseProtein: 6,    baseCarbs: 31, baseFats: 1 },
+  { id: 'ff_sandwich',      name: 'Veg Sandwich',        baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 150, baseCalories: 280, baseProtein: 8,   baseCarbs: 38, baseFats: 11 },
+  { id: 'ff_fries',         name: 'French Fries',        baseQuantity: 100, baseUnit: 'grams', baseCalories: 312, baseProtein: 3.4,  baseCarbs: 41, baseFats: 15 },
+
+  // ───── Fresh proteins ─────
+  { id: 'm_tofu',           name: 'Tofu',                baseQuantity: 100, baseUnit: 'grams', baseCalories: 76,  baseProtein: 8,    baseCarbs: 2,  baseFats: 4.8 },
+  { id: 'm_salmon',         name: 'Salmon',              baseQuantity: 100, baseUnit: 'grams', baseCalories: 208, baseProtein: 20,   baseCarbs: 0,  baseFats: 13 },
+  { id: 'm_tuna',           name: 'Tuna',                baseQuantity: 100, baseUnit: 'grams', baseCalories: 132, baseProtein: 28,   baseCarbs: 0,  baseFats: 1 },
+  { id: 'm_prawns',         name: 'Prawns',              baseQuantity: 100, baseUnit: 'grams', baseCalories: 99,  baseProtein: 24,   baseCarbs: 0.2, baseFats: 0.3 },
+
+  // ───── Salad / soup ─────
+  { id: 'so_salad',         name: 'Garden Salad',        baseQuantity: 100, baseUnit: 'grams', baseCalories: 25,  baseProtein: 1.5,  baseCarbs: 5,  baseFats: 0.2 },
+  { id: 'so_tomato',        name: 'Tomato Soup',         baseQuantity: 100, baseUnit: 'ml',    baseCalories: 35,  baseProtein: 1,    baseCarbs: 6,  baseFats: 0.5 },
+  { id: 'so_corn',          name: 'Sweet Corn Soup',     baseQuantity: 100, baseUnit: 'ml',    baseCalories: 60,  baseProtein: 2,    baseCarbs: 11, baseFats: 0.7 },
+
+  // ───── Dairy extras ─────
+  { id: 'd_greek_yogurt',   name: 'Greek Yogurt',        baseQuantity: 100, baseUnit: 'grams', baseCalories: 100, baseProtein: 10,   baseCarbs: 5,  baseFats: 5 },
+  { id: 'd_lassi_sweet',    name: 'Sweet Lassi',         baseQuantity: 100, baseUnit: 'ml',    baseCalories: 90,  baseProtein: 3,    baseCarbs: 13, baseFats: 3 },
+  { id: 'd_lassi_salt',     name: 'Salt Lassi',          baseQuantity: 100, baseUnit: 'ml',    baseCalories: 50,  baseProtein: 3,    baseCarbs: 5,  baseFats: 2.5 },
+
+  // ───── Cheese variants ─────
+  { id: 'd_cheddar',        name: 'Cheddar Cheese',      baseQuantity: 100, baseUnit: 'grams', baseCalories: 402, baseProtein: 25,   baseCarbs: 1.3, baseFats: 33 },
+  { id: 'd_mozzarella',     name: 'Mozzarella Cheese',   baseQuantity: 100, baseUnit: 'grams', baseCalories: 280, baseProtein: 28,   baseCarbs: 3,  baseFats: 17 },
+  { id: 'd_parmesan',       name: 'Parmesan Cheese',     baseQuantity: 100, baseUnit: 'grams', baseCalories: 431, baseProtein: 38,   baseCarbs: 4,  baseFats: 29 },
+
+  // ───── Nuts not already in DB ─────
+  { id: 'n_hazelnuts',      name: 'Hazelnuts',           baseQuantity: 100, baseUnit: 'grams', baseCalories: 628, baseProtein: 15,   baseCarbs: 17, baseFats: 61 },
+
+  // ───── Spreads / fats ─────
+  { id: 's_ghee',           name: 'Ghee',                baseQuantity: 1, baseUnit: 'tsp',   gramsPerPiece: 5,   baseCalories: 45,  baseProtein: 0,   baseCarbs: 0, baseFats: 5 },
+  { id: 'pb_almond_butter', name: 'Almond Butter',       baseQuantity: 100, baseUnit: 'grams', baseCalories: 614, baseProtein: 21,   baseCarbs: 19, baseFats: 56 },
+  { id: 'sp_hummus',        name: 'Hummus',              baseQuantity: 100, baseUnit: 'grams', baseCalories: 166, baseProtein: 7.9,  baseCarbs: 14, baseFats: 9.6 },
+
+  // ───── Other ─────
+  { id: 'f_avocado',        name: 'Avocado',             baseQuantity: 1, baseUnit: 'piece', gramsPerPiece: 200, baseCalories: 320, baseProtein: 4,   baseCarbs: 17, baseFats: 29 },
+  { id: 'f_coconut_fresh',  name: 'Coconut (fresh)',     baseQuantity: 100, baseUnit: 'grams', baseCalories: 354, baseProtein: 3.3,  baseCarbs: 15, baseFats: 33 },
 ];
