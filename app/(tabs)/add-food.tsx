@@ -12,6 +12,11 @@ import {
   clearRecentTemplateIds,
   getMealTemplates,
   deleteMealTemplate,
+  removeFoodFromLog,
+  getQuantityMemory,
+  rememberQuantity,
+  getFavorites,
+  toggleFavorite as toggleFavoriteStorage,
 } from '../../src/utils/storage';
 import { MealTemplate } from '../../src/types';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
@@ -99,34 +104,86 @@ export default function AddFoodScreen() {
   /** Active search filter — narrows the result list. */
   const [searchFilter, setSearchFilter] = useState<'all' | 'highProtein' | 'lowCarb' | 'lowKcal' | 'mine'>('all');
 
-  // Toast (success/error feedback)
-  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  // ── Toast w/ optional undo action ──
+  // Extended from a plain (message, tone) toast so successful-log toasts
+  // can offer "Undo" for ~4s — letting users fix a misclick without
+  // navigating to the dashboard.
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+    action?: { label: string; onPress: () => void };
+  } | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (message: string, tone: 'success' | 'error' = 'success') => {
+  const showToast = (
+    message: string,
+    tone: 'success' | 'error' = 'success',
+    action?: { label: string; onPress: () => void },
+    durationMs: number = 1800,
+  ) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ message, tone });
+    setToast({ message, tone, action });
     Animated.timing(toastOpacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     toastTimer.current = setTimeout(() => {
       Animated.timing(toastOpacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => {
         setToast(null);
       });
-    }, 1800);
+    }, durationMs);
   };
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
 
+  // ── Search input ref — auto-focused when user enters Search mode so
+  //    they can start typing without an extra tap.
+  const searchInputRef = useRef<TextInput | null>(null);
+
+  // ── Favorites (starred foods) ──
+  const [favorites, setFavorites] = useState<string[]>([]);
+
+  // ── Size multiplier (S/M/L) for piece-based foods ──
+  // Scales the entry's macros for that one log without mutating the
+  // template. Useful when the canonical "1 banana" is medium but the user
+  // is actually eating a small or large one.
+  type SizeKey = 'S' | 'M' | 'L';
+  const [sizeMul, setSizeMul] = useState<SizeKey>('M');
+  const sizeFactor: Record<SizeKey, number> = { S: 0.75, M: 1.0, L: 1.3 };
+
+  // ── Quantity memory ──
+  // Per-food "last logged quantity". When the user picks a food they ate
+  // before, the quantity field defaults to whatever they typed last time.
+  const [quantityMemory, setQuantityMemory] = useState<Record<string, number>>({});
+
   useFocusEffect(useCallback(() => {
     (async () => {
-      setCustomFoods(await getCustomFoodTemplates());
-      setRecentIds(await getRecentTemplateIds());
-      setMealTemplates(await getMealTemplates());
+      const [customFs, recents, mealTpls, favs, mem] = await Promise.all([
+        getCustomFoodTemplates(),
+        getRecentTemplateIds(),
+        getMealTemplates(),
+        getFavorites(),
+        getQuantityMemory(),
+      ]);
+      setCustomFoods(customFs);
+      setRecentIds(recents);
+      setMealTemplates(mealTpls);
+      setFavorites(favs);
+      setQuantityMemory(mem);
       setMealType(guessMealType());
     })();
   }, []));
+
+  // Auto-focus search input when entering Search mode so the user can
+  // start typing immediately. Skips initial mount if we have content
+  // (saved meals / recents / favorites) so users can scan first.
+  useEffect(() => {
+    if (mode !== 'search') return;
+    const hasContent = mealTemplates.length > 0 || recentIds.length > 0 || favorites.length > 0;
+    if (hasContent) return; // user might want to scan, don't pop the keyboard
+    const t = setTimeout(() => searchInputRef.current?.focus(), 220);
+    return () => clearTimeout(t);
+  }, [mode, mealTemplates.length, recentIds.length, favorites.length]);
 
   /** Re-log a meal template — clones every food item into today's log
    *  with the current meal slot. */
@@ -198,11 +255,24 @@ export default function AddFoodScreen() {
 
   const handleSelectTemplate = (template: CustomFoodTemplate) => {
     setSelectedTemplate(template);
-    setMultiplierVal(template.baseQuantity.toString());
+    // Default the quantity to whatever the user logged this food at LAST
+    // time — falls back to the template's baseQuantity for new foods.
+    const remembered = quantityMemory[template.id];
+    setMultiplierVal((remembered != null ? remembered : template.baseQuantity).toString());
     setLogUnit(template.baseUnit);
     setMealType(guessMealType());
+    setSizeMul('M'); // reset size each time
     Keyboard.dismiss();
     setSearchQuery('');
+  };
+
+  // Toggle a star on/off the current selected food. Updates local state
+  // optimistically so the icon flips instantly.
+  const onToggleFavorite = async () => {
+    if (!selectedTemplate) return;
+    const id = selectedTemplate.id;
+    const next = await toggleFavoriteStorage(id);
+    setFavorites(prev => next ? [id, ...prev.filter(x => x !== id)] : prev.filter(x => x !== id));
   };
 
   const handleLogFood = async () => {
@@ -210,13 +280,20 @@ export default function AddFoodScreen() {
     Keyboard.dismiss();
     setIsLogging(true);
     try {
+      // Apply the size multiplier on top of the quantity factor. Size only
+      // matters for piece-based foods; for grams-based foods sizeMul stays
+      // at 1.0 (we never offer S/M/L for them).
+      const isPiece = selectedTemplate.baseUnit !== 'grams';
+      const sf = isPiece ? sizeFactor[sizeMul] : 1;
+      const totalFactor = factor * sf;
+
       const finalItem: FoodItem = {
         id: Date.now().toString(),
-        name: selectedTemplate.name,
-        calories: Math.round(selectedTemplate.baseCalories * factor),
-        protein:  Math.round(selectedTemplate.baseProtein  * factor),
-        carbs:    Math.round(selectedTemplate.baseCarbs    * factor),
-        fats:     Math.round(selectedTemplate.baseFats     * factor),
+        name: selectedTemplate.name + (isPiece && sizeMul !== 'M' ? ` (${sizeMul === 'S' ? 'small' : 'large'})` : ''),
+        calories: Math.round(selectedTemplate.baseCalories * totalFactor),
+        protein:  Math.round(selectedTemplate.baseProtein  * totalFactor),
+        carbs:    Math.round(selectedTemplate.baseCarbs    * totalFactor),
+        fats:     Math.round(selectedTemplate.baseFats     * totalFactor),
         quantity: parseFloat(multiplierVal) || 0,
         quantityUnit: logUnit,
         mealType,
@@ -224,10 +301,39 @@ export default function AddFoodScreen() {
       };
       await addFoodToLog(logDate, finalItem);
       await pushRecentTemplateId(selectedTemplate.id);
+
+      // Remember this quantity for next time the user logs this food.
+      const qty = parseFloat(multiplierVal) || 0;
+      if (qty > 0) {
+        await rememberQuantity(selectedTemplate.id, qty);
+        setQuantityMemory(prev => ({ ...prev, [selectedTemplate.id]: qty }));
+      }
+
       setRecentIds(await getRecentTemplateIds());
-      showToast(`Added to ${mealType}`);
+
+      // Undo toast — gives the user 4s to take it back without navigating
+      // to the dashboard.
+      const loggedItemId = finalItem.id;
+      showToast(
+        `Added · ${Math.round(finalItem.calories)} kcal`,
+        'success',
+        {
+          label: 'Undo',
+          onPress: async () => {
+            try {
+              await removeFoodFromLog(logDate, loggedItemId);
+              showToast('Removed', 'success', undefined, 1400);
+            } catch {
+              showToast("Couldn't undo", 'error');
+            }
+          },
+        },
+        4000,
+      );
+
       setSelectedTemplate(null);
       setMultiplierVal('1');
+      setSizeMul('M');
     } catch (e: any) {
       console.error('Log Food Error:', e);
       showToast("Couldn't save — try again", 'error');
@@ -399,11 +505,13 @@ export default function AddFoodScreen() {
                   <View style={[styles.searchContainer, {backgroundColor: inputBg, borderColor}]}>
                     <Ionicons name="search" size={20} color={textSecondary} style={{marginRight: 10}} />
                     <TextInput
+                      ref={searchInputRef}
                       style={[styles.searchInput, {color: textPrimary}]}
                       placeholder="Search foods — try 'idli' or 'whey'"
                       placeholderTextColor={textSecondary}
                       value={searchQuery}
                       onChangeText={setSearchQuery}
+                      returnKeyType="search"
                     />
                     {searchQuery.length > 0 && (
                       <TouchableOpacity onPress={() => setSearchQuery('')}>
@@ -470,6 +578,39 @@ export default function AddFoodScreen() {
                       <View style={{ height: 8 }} />
                     </View>
                   )}
+
+                  {/* Favorites — starred foods, persistent until untoggled.
+                      Renders ABOVE recents because favorites are explicit
+                      user choices; recents are just time-decaying. */}
+                  {searchQuery.length === 0 && favorites.length > 0 && searchFilter === 'all' && (() => {
+                    const favMap = new Map(allFoods.map(f => [f.id, f] as const));
+                    const favFoods = favorites.map(id => favMap.get(id)).filter(Boolean) as CustomFoodTemplate[];
+                    if (favFoods.length === 0) return null;
+                    return (
+                      <View style={{ marginTop: 5 }}>
+                        <View style={styles.recentHeaderRow}>
+                          <Text style={[styles.recentHeader, { color: textSecondary, marginBottom: 0 }]}>★ FAVORITES</Text>
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentChipRow}>
+                          {favFoods.map(f => (
+                            <TouchableOpacity
+                              key={f.id}
+                              onPress={() => handleSelectTemplate(f)}
+                              style={[styles.recentChip, { backgroundColor: inputBg, borderColor: '#f59e0b' + '55' }]}
+                            >
+                              <Ionicons name="star" size={12} color="#f59e0b" style={{ marginRight: 8 }} />
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.recentChipName, { color: textPrimary }]} numberOfLines={1}>{f.name}</Text>
+                                <Text style={[styles.recentChipSub, { color: textSecondary }]} numberOfLines={1}>
+                                  {f.baseCalories} kcal · {f.baseQuantity} {f.baseUnit}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    );
+                  })()}
 
                   {searchQuery.length === 0 && recentFoods.length > 0 && searchFilter === 'all' && (
                     <View style={{marginTop: 5}}>
@@ -579,6 +720,14 @@ export default function AddFoodScreen() {
                       <Ionicons name="arrow-back" size={28} color={palette.primary}/>
                     </TouchableOpacity>
                     <Text style={[styles.resultsHeader, {color: textPrimary, flexShrink: 1}]} numberOfLines={2}>{selectedTemplate.name}</Text>
+                    {/* Favorite star — toggles permanent star list */}
+                    <TouchableOpacity onPress={onToggleFavorite} style={styles.favStarBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons
+                        name={favorites.includes(selectedTemplate.id) ? 'star' : 'star-outline'}
+                        size={24}
+                        color={favorites.includes(selectedTemplate.id) ? '#f59e0b' : textSecondary}
+                      />
+                    </TouchableOpacity>
                   </View>
 
                   {/* Meal type chips */}
@@ -603,6 +752,66 @@ export default function AddFoodScreen() {
                       </TouchableOpacity>
                     ))}
                   </View>
+
+                  {/* Quick portion buttons — set the quantity in one tap.
+                      ½ / 1 / 2 / 3 covers ~80% of typical logs without
+                      needing to open the keyboard. */}
+                  <View style={styles.quickPortionRow}>
+                    {[0.5, 1, 2, 3].map(mult => {
+                      const qty = (selectedTemplate.baseQuantity * mult).toString();
+                      const active = parseFloat(multiplierVal) === selectedTemplate.baseQuantity * mult;
+                      return (
+                        <TouchableOpacity
+                          key={mult}
+                          onPress={() => setMultiplierVal(qty)}
+                          style={[
+                            styles.quickPortionBtn,
+                            {
+                              borderColor: active ? palette.primary : borderColor,
+                              backgroundColor: active ? palette.primary + '22' : 'transparent',
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.quickPortionText, { color: active ? palette.primary : textSecondary }]}>
+                            {mult === 0.5 ? '½' : `${mult}`}×
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {/* Size multiplier — only for piece-based foods. Adjusts
+                      the macros of THIS log without mutating the template,
+                      so users can log "1 small banana" or "1 large
+                      banana" without entering grams. */}
+                  {selectedTemplate.baseUnit !== 'grams' && (
+                    <View style={styles.sizeRow}>
+                      <Text style={[styles.miniLabel, {color: textSecondary, marginBottom: 6}]}>Size</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {(['S', 'M', 'L'] as SizeKey[]).map(s => {
+                          const active = sizeMul === s;
+                          const labels = { S: 'Small', M: 'Medium', L: 'Large' };
+                          const subs = { S: '× 0.75', M: 'standard', L: '× 1.3' };
+                          return (
+                            <TouchableOpacity
+                              key={s}
+                              onPress={() => setSizeMul(s)}
+                              style={[
+                                styles.sizeBtn,
+                                {
+                                  borderColor: active ? palette.primary : borderColor,
+                                  backgroundColor: active ? palette.primary + '22' : 'transparent',
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.sizeBtnText, { color: active ? palette.primary : textPrimary }]}>{labels[s]}</Text>
+                              <Text style={[styles.sizeBtnSub, { color: active ? palette.primary : textSecondary }]}>{subs[s]}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
 
                   {/* Quantity row */}
                   <View style={[styles.formulaRow, {backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : palette.primary + '2a'}]}>
@@ -905,9 +1114,25 @@ export default function AddFoodScreen() {
       </KeyboardAvoidingView>
 
       {toast && (
-        <Animated.View pointerEvents="none" style={[styles.toast, {opacity: toastOpacity, backgroundColor: toast.tone === 'success' ? '#0d9488' : '#dc2626'}]}>
+        <Animated.View
+          pointerEvents={toast.action ? 'auto' : 'none'}
+          style={[styles.toast, {opacity: toastOpacity, backgroundColor: toast.tone === 'success' ? '#0d9488' : '#dc2626'}]}
+        >
           <Ionicons name={toast.tone === 'success' ? 'checkmark-circle' : 'alert-circle'} size={18} color="#fff" style={{marginRight: 8}} />
-          <Text style={styles.toastText}>{toast.message}</Text>
+          <Text style={[styles.toastText, { flex: 1 }]} numberOfLines={1}>{toast.message}</Text>
+          {toast.action && (
+            <TouchableOpacity
+              onPress={() => {
+                toast.action!.onPress();
+                if (toastTimer.current) clearTimeout(toastTimer.current);
+                Animated.timing(toastOpacity, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setToast(null));
+              }}
+              style={styles.toastActionBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.toastActionText}>{toast.action.label}</Text>
+            </TouchableOpacity>
+          )}
         </Animated.View>
       )}
     </LinearGradient>
@@ -1041,4 +1266,30 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
   },
   toastText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  toastActionBtn: {
+    paddingVertical: 6, paddingHorizontal: 12,
+    borderRadius: 8, marginLeft: 12,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  toastActionText: { color: '#fff', fontSize: 13, fontWeight: '900', letterSpacing: 0.4 },
+
+  // Quick-portion row (½ · 1 · 2 · 3 multipliers)
+  quickPortionRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  quickPortionBtn: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 10, borderRadius: 10, borderWidth: 1,
+  },
+  quickPortionText: { fontSize: 15, fontWeight: '900', letterSpacing: -0.2 },
+
+  // Size selector (S/M/L) for piece foods
+  sizeRow: { marginBottom: 12 },
+  sizeBtn: {
+    flex: 1, alignItems: 'center', paddingVertical: 10,
+    borderRadius: 10, borderWidth: 1,
+  },
+  sizeBtnText: { fontSize: 12, fontWeight: '900', letterSpacing: 0.2 },
+  sizeBtnSub: { fontSize: 9, fontWeight: '600', marginTop: 2 },
+
+  // Favorite-star button on the selected food header
+  favStarBtn: { padding: 6, marginLeft: 'auto' },
 });

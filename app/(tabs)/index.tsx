@@ -415,22 +415,33 @@ export default function DashboardScreen() {
 
   const deleteFood = async () => {
     if (!editingFood) return;
-    showNutrinoAlert({
-      title: 'Delete this entry?',
-      message: `Remove "${editingFood.name}" from your log?`,
-      tone: 'warning',
-      icon: 'trash',
-      buttons: [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: async () => {
-            const dateStr = getLocalDateString(currentDate);
-            await removeFoodFromLog(dateStr, editingFood.id);
-            setEditingFood(null);
-            loadData();
-          }
-        },
-      ],
-    });
+    // BUG FIX: the NutrinoAlert previously rendered behind the edit modal
+    // because RN's <Modal> creates its own native window that sits above
+    // any in-tree overlay. The fix: close the edit modal FIRST, then show
+    // the confirm. The user sees a clear "Delete this?" prompt; if they
+    // cancel, the entry just stays as-is (they can re-tap to edit again).
+    const food = editingFood;
+    setEditingFood(null);
+    // Small delay so the edit modal's exit animation completes before the
+    // alert appears — feels less jarring than a hard swap.
+    setTimeout(() => {
+      showNutrinoAlert({
+        title: 'Delete this entry?',
+        message: `Remove "${food.name}" from your log?`,
+        tone: 'warning',
+        icon: 'trash',
+        buttons: [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete', style: 'destructive', onPress: async () => {
+              const dateStr = getLocalDateString(currentDate);
+              await removeFoodFromLog(dateStr, food.id);
+              loadData();
+            },
+          },
+        ],
+      });
+    }, 220);
   };
 
   const toggleSelection = (id: string) => {

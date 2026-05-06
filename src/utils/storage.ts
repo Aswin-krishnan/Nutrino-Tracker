@@ -156,6 +156,56 @@ export const getPendingSyncCount = async (): Promise<number> => {
   return (p.profile ? 1 : 0) + (p.logs?.length || 0) + (p.weights?.length || 0) + (p.customFoods?.length || 0);
 };
 
+// ───────────────── Quantity memory ─────────────────
+// Per-food "last logged quantity" so the Add Food detail view defaults to
+// what the user actually eats. Stored as { foodId: lastQuantity }.
+
+const QUANTITY_MEMORY_KEY = '@nutrino_quantity_memory';
+
+export const getQuantityMemory = async (): Promise<Record<string, number>> => {
+  try {
+    const v = await AsyncStorage.getItem(QUANTITY_MEMORY_KEY);
+    return v ? JSON.parse(v) : {};
+  } catch { return {}; }
+};
+
+export const rememberQuantity = async (foodId: string, quantity: number): Promise<void> => {
+  try {
+    const mem = await getQuantityMemory();
+    mem[foodId] = quantity;
+    await AsyncStorage.setItem(QUANTITY_MEMORY_KEY, JSON.stringify(mem));
+  } catch (e) { console.warn('rememberQuantity failed', e); }
+};
+
+// ───────────────── Favorites ─────────────────
+// User-curated list of go-to food template IDs. Distinct from recents
+// (time-decaying) and meal templates (multi-item). Star a food to keep it
+// permanently surfaced at the top of Add Food.
+
+const FAVORITES_KEY = '@nutrino_favorites';
+
+export const getFavorites = async (): Promise<string[]> => {
+  try {
+    const v = await AsyncStorage.getItem(FAVORITES_KEY);
+    return v ? JSON.parse(v) : [];
+  } catch { return []; }
+};
+
+export const toggleFavorite = async (foodId: string): Promise<boolean> => {
+  try {
+    const list = await getFavorites();
+    const exists = list.includes(foodId);
+    const next = exists ? list.filter(id => id !== foodId) : [foodId, ...list];
+    await AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+    return !exists; // returns the new state (true = is favorite)
+  } catch { return false; }
+};
+
+export const isFavorite = async (foodId: string): Promise<boolean> => {
+  const list = await getFavorites();
+  return list.includes(foodId);
+};
+
 /**
  * Sync status surfaced on the dashboard so cloud failures aren't silent.
  * `lastErrorAt` is an ISO timestamp; `lastErrorMessage` is human-readable.
