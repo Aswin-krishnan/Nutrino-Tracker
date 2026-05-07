@@ -6,7 +6,22 @@ import { usePalette } from '../../src/context/ThemeContext';
 
 const TabIcon = ({ name, color, focused, accent }: { name: any; color: string; focused: boolean; accent: string }) => (
   <View style={iconStyles.wrap}>
-    <FontAwesome5 size={22} name={name} color={color} />
+    {/* Active tab gets a subtle palette-tinted glow halo behind the icon
+        — premium "this is the live page" cue without being shouty. */}
+    <View
+      style={[
+        iconStyles.iconWrap,
+        focused && {
+          shadowColor: accent,
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: 0.7,
+          shadowRadius: 10,
+          elevation: 6,
+        },
+      ]}
+    >
+      <FontAwesome5 size={22} name={name} color={color} />
+    </View>
     <View
       style={[
         iconStyles.dot,
@@ -90,5 +105,6 @@ export default function RootLayout() {
 
 const iconStyles = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center', height: 28 },
+  iconWrap: { alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, marginTop: 4 },
 });

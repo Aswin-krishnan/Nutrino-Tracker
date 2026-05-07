@@ -12,6 +12,8 @@ import { EntranceView } from '../../src/components/EntranceView';
 import { PressableScale } from '../../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
+import { MeshGradientBackground } from '../../src/components/MeshGradientBackground';
+import { timeOfDayTint } from '../../src/utils/timeOfDay';
 
 // Notification handler is globally defined in _layout.tsx
 
@@ -404,6 +406,8 @@ export default function RemindersScreen() {
 
   return (
     <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
+      <MeshGradientBackground />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: timeOfDayTint() }]} />
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}
         showsVerticalScrollIndicator={false}

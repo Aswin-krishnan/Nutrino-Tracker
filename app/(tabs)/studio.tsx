@@ -8,6 +8,8 @@ import { palettes, PaletteId } from '../../src/theme/tokens';
 import { PressableScale } from '../../src/components/PressableScale';
 import { EntranceView } from '../../src/components/EntranceView';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
+import { MeshGradientBackground } from '../../src/components/MeshGradientBackground';
+import { timeOfDayTint } from '../../src/utils/timeOfDay';
 
 const PALETTE_LIST: PaletteId[] = ['tailwindBlue', 'mangoSunset', 'onyx', 'forestRun', 'indigoPulse'];
 
@@ -77,6 +79,8 @@ export default function StudioScreen() {
 
   return (
     <LinearGradient colors={c.background} style={{ flex: 1 }} {...swipeHandlers}>
+      <MeshGradientBackground />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: timeOfDayTint() }]} />
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}

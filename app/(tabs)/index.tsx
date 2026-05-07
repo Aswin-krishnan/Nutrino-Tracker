@@ -27,6 +27,8 @@ import { MinimalHero } from '../../src/components/MinimalHero';
 import { BentoHero } from '../../src/components/BentoHero';
 import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
 import { SmartSuggesterModal } from '../../src/components/SmartSuggesterModal';
+import { MeshGradientBackground } from '../../src/components/MeshGradientBackground';
+import { timeOfDayTint } from '../../src/utils/timeOfDay';
 import { getDailyQuote } from '../../src/utils/quotes';
 import { successFeedback, celebrationFeedback, tapFeedback, useReduceMotion } from '../../src/utils/feedback';
 import { useIsFocused } from '@react-navigation/native';
@@ -654,6 +656,13 @@ export default function DashboardScreen() {
 
   return (
     <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
+      {/* Animated mesh-gradient backdrop — three slow-drifting palette
+          blobs behind the content so the screen feels alive. Sits BEHIND
+          all content, doesn't intercept touches. */}
+      <MeshGradientBackground />
+      {/* Time-of-day tint — subtle hue overlay (cool morning, warm
+          evening, deep at night). Absolutely transparent at midday. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: timeOfDayTint() }]} />
       {showPicker && (
         <DateTimePicker
           value={currentDate}

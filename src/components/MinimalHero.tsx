@@ -47,7 +47,14 @@ export const MinimalHero: React.FC<Props> = ({
   const fatPct = Math.round(fatTarget > 0 ? (fatConsumed / fatTarget) * 100 : 0);
 
   return (
-    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[
+      styles.card,
+      {
+        backgroundColor: c.surface,
+        borderColor: c.border,
+        shadowColor: palette.primary, // palette-tinted shadow for premium feel
+      },
+    ]}>
       {/* Eyebrow + small target hint */}
       <View style={styles.topRow}>
         <Text style={[styles.eyebrow, { color: palette.primary }]}>TODAY'S CALORIES</Text>

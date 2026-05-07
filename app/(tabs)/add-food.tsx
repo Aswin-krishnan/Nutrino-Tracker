@@ -34,6 +34,8 @@ import { PressableScale } from '../../src/components/PressableScale';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
 import { MEAL_OPTIONS } from '../../src/utils/meals';
+import { MeshGradientBackground } from '../../src/components/MeshGradientBackground';
+import { timeOfDayTint } from '../../src/utils/timeOfDay';
 
 /**
  * Unit presets for the Create-Custom-Food form.
@@ -477,6 +479,8 @@ export default function AddFoodScreen() {
 
   return (
     <LinearGradient colors={bgColors} style={styles.container} {...swipeHandlers}>
+      <MeshGradientBackground />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: timeOfDayTint() }]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]} keyboardShouldPersistTaps="handled">
 

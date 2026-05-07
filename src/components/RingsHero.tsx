@@ -61,7 +61,18 @@ export const RingsHero: React.FC<Props> = ({
   const fatColor     = palette.macroFats[1];     // inner
 
   return (
-    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[
+      styles.card,
+      {
+        backgroundColor: c.surface,
+        borderColor: c.border,
+        // Color-tinted shadow — uses the protein color (the outer ring's
+        // tone) so the card glows in the active palette instead of a flat
+        // black drop. Subtle, but compounds with the other palette accents
+        // to make the screen feel coherent.
+        shadowColor: proteinColor,
+      },
+    ]}>
       {/* Header — eyebrow on the left, target chip on the right. The chip
           replaces the cluttered "of 2,200 · 84%" text that used to sit in
           the ring's centre and crowd the big kcal number. */}

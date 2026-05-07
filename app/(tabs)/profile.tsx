@@ -16,6 +16,8 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ThemeContext, usePalette } from '../../src/context/ThemeContext';
 import { useSwipeBetweenTabs } from '../../src/hooks/useSwipeBetweenTabs';
+import { MeshGradientBackground } from '../../src/components/MeshGradientBackground';
+import { timeOfDayTint } from '../../src/utils/timeOfDay';
 
 // ── Static lookup tables ───────────────────────────────────────────────
 
@@ -512,6 +514,8 @@ export default function ProfileScreen() {
 
   return (
     <LinearGradient colors={c.background} style={styles.container} {...swipeHandlers}>
+      <MeshGradientBackground />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: timeOfDayTint() }]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
 
