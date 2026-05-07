@@ -17,6 +17,7 @@ import {
   rememberQuantity,
   getFavorites,
   toggleFavorite as toggleFavoriteStorage,
+  loadAddFoodLocalBundle,
 } from '../../src/utils/storage';
 import { MealTemplate } from '../../src/types';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
@@ -63,6 +64,9 @@ export default function AddFoodScreen() {
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
+  // Debounced version — used for the actual filter pass. Avoids rerunning
+  // the fuzzy-score pass on every keystroke (was 6-8× more renders).
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [multiplierVal, setMultiplierVal] = useState('1');
   const [logUnit, setLogUnit] = useState('grams');
 
@@ -158,18 +162,13 @@ export default function AddFoodScreen() {
 
   useFocusEffect(useCallback(() => {
     (async () => {
-      const [customFs, recents, mealTpls, favs, mem] = await Promise.all([
-        getCustomFoodTemplates(),
-        getRecentTemplateIds(),
-        getMealTemplates(),
-        getFavorites(),
-        getQuantityMemory(),
-      ]);
-      setCustomFoods(customFs);
-      setRecentIds(recents);
-      setMealTemplates(mealTpls);
-      setFavorites(favs);
-      setQuantityMemory(mem);
+      // Single multiGet bundle — replaces 5 sequential getItem calls.
+      const bundle = await loadAddFoodLocalBundle();
+      setCustomFoods(bundle.customFoods);
+      setRecentIds(bundle.recentIds);
+      setMealTemplates(bundle.mealTemplates);
+      setFavorites(bundle.favorites);
+      setQuantityMemory(bundle.quantityMemory);
       setMealType(guessMealType());
     })();
   }, []));
@@ -184,6 +183,13 @@ export default function AddFoodScreen() {
     const t = setTimeout(() => searchInputRef.current?.focus(), 220);
     return () => clearTimeout(t);
   }, [mode, mealTemplates.length, recentIds.length, favorites.length]);
+
+  // Debounce the search query — fuzzy scoring 330+ foods on every keystroke
+  // burns CPU. Wait 150ms of "user stopped typing" before recomputing.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery), 150);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
 
   /** Re-log a meal template — clones every food item into today's log
    *  with the current meal slot. */
@@ -427,11 +433,10 @@ export default function AddFoodScreen() {
     });
   };
 
-  // Search results — fuzzy scored + filter chip applied. Filters operate on
-  // per-baseQuantity values (so "high protein" means high relative to the
-  // food's stated serving, not per 100g universally).
+  // Search results — fuzzy scored + filter chip applied. Uses the
+  // DEBOUNCED query so we don't re-rank 330+ foods on every keystroke.
   const results = useMemo(() => {
-    let pool = searchQuery.trim() ? searchFoods(allFoods, searchQuery) : allFoods;
+    let pool = debouncedQuery.trim() ? searchFoods(allFoods, debouncedQuery) : allFoods;
     if (searchFilter === 'highProtein') {
       pool = pool.filter(f => (f.baseProtein / Math.max(1, f.baseQuantity)) >= 0.15 || f.baseProtein >= 18);
     } else if (searchFilter === 'lowCarb') {
@@ -442,7 +447,7 @@ export default function AddFoodScreen() {
       pool = pool.filter(f => f.id.startsWith('custom_'));
     }
     return pool;
-  }, [allFoods, searchQuery, searchFilter]);
+  }, [allFoods, debouncedQuery, searchFilter]);
 
   const isCustom = (id: string) => id.startsWith('custom_');
 

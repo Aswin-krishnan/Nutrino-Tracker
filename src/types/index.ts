@@ -62,6 +62,12 @@ export interface DailyLog {
    *  fall outside ±15% of target. Lets users take a planned cheat day
    *  without losing their hard-earned streak. */
   cheatDay?: boolean;
+  /** The user's calorie target AT THE TIME OF LOGGING. Snapshotted on
+   *  every save so the streak math judges each day against the goal that
+   *  was active that day, not whatever the current target is. Without
+   *  this, raising your target retroactively breaks past streak days
+   *  (because old totals fall outside the new ±15% band). */
+  targetCalories?: number;
 }
 
 /**

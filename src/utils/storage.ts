@@ -156,6 +156,89 @@ export const getPendingSyncCount = async (): Promise<number> => {
   return (p.profile ? 1 : 0) + (p.logs?.length || 0) + (p.weights?.length || 0) + (p.customFoods?.length || 0);
 };
 
+// ───────────────── Bundled multiGet loaders ─────────────────
+// AsyncStorage's `multiGet` batches all reads into a single bridge call.
+// For initial-mount paths that need 5+ values (dashboard, add-food), this
+// shaves real time vs Promise.all of getItem (each of which is its own
+// bridge crossing). The bundles read LOCAL only — Firestore fallback for
+// missing data is handled by the individual helpers when needed.
+
+const safeParseJSON = <T>(v: string | null | undefined, fallback: T): T => {
+  if (!v) return fallback;
+  try { return JSON.parse(v) as T; } catch { return fallback; }
+};
+
+export interface DashboardBundle {
+  profile: UserProfile | null;
+  authEmail: string | null;
+  syncStatus: SyncStatus;
+  todayLog: DailyLog | null;
+}
+
+/** Fetch dashboard's initial-mount data in one native bridge call. */
+export const loadDashboardLocalBundle = async (todayDate: string): Promise<DashboardBundle> => {
+  try {
+    const todayLogKey = `${LOGS_KEY}${todayDate}`;
+    const result = await AsyncStorage.multiGet([
+      PROFILE_KEY, AUTH_KEY, SYNC_STATUS_KEY, todayLogKey,
+    ]);
+    const map = new Map(result);
+    return {
+      profile:    safeParseJSON<UserProfile | null>(map.get(PROFILE_KEY)     ?? null, null),
+      authEmail:  map.get(AUTH_KEY) ?? null,
+      syncStatus: safeParseJSON<SyncStatus>(map.get(SYNC_STATUS_KEY)         ?? null, { ok: true }),
+      todayLog:   safeParseJSON<DailyLog | null>(map.get(todayLogKey)        ?? null, null),
+    };
+  } catch (e) {
+    console.warn('loadDashboardLocalBundle failed', e);
+    return { profile: null, authEmail: null, syncStatus: { ok: true }, todayLog: null };
+  }
+};
+
+export interface AddFoodBundle {
+  customFoods: CustomFoodTemplate[];
+  recentIds: string[];
+  mealTemplates: MealTemplate[];
+  favorites: string[];
+  quantityMemory: Record<string, number>;
+}
+
+/** Fetch Add Food's initial data in one native bridge call. */
+export const loadAddFoodLocalBundle = async (): Promise<AddFoodBundle> => {
+  try {
+    const result = await AsyncStorage.multiGet([
+      CUSTOM_FOODS_KEY, RECENTS_KEY, MEAL_TEMPLATES_KEY, FAVORITES_KEY, QUANTITY_MEMORY_KEY,
+    ]);
+    const map = new Map(result);
+    return {
+      customFoods:    safeParseJSON<CustomFoodTemplate[]>(map.get(CUSTOM_FOODS_KEY)   ?? null, []),
+      recentIds:      safeParseJSON<string[]>(map.get(RECENTS_KEY)                   ?? null, []),
+      mealTemplates:  safeParseJSON<MealTemplate[]>(map.get(MEAL_TEMPLATES_KEY)      ?? null, []),
+      favorites:      safeParseJSON<string[]>(map.get(FAVORITES_KEY)                 ?? null, []),
+      quantityMemory: safeParseJSON<Record<string, number>>(map.get(QUANTITY_MEMORY_KEY) ?? null, {}),
+    };
+  } catch (e) {
+    console.warn('loadAddFoodLocalBundle failed', e);
+    return { customFoods: [], recentIds: [], mealTemplates: [], favorites: [], quantityMemory: {} };
+  }
+};
+
+// ───────────────── Pacing alert dismissal ─────────────────
+// The dashboard's pacing alert ("you're behind/ahead of pace") fires at
+// most once per day. We persist the dismissal date so re-opening the app
+// doesn't keep re-showing the same nudge.
+
+const PACING_DISMISSED_KEY = '@nutrino_pacing_dismissed_date';
+
+export const isPacingAlertDismissedToday = async (today: string): Promise<boolean> => {
+  try { return (await AsyncStorage.getItem(PACING_DISMISSED_KEY)) === today; }
+  catch { return false; }
+};
+
+export const dismissPacingAlertToday = async (today: string): Promise<void> => {
+  try { await AsyncStorage.setItem(PACING_DISMISSED_KEY, today); } catch {}
+};
+
 // ───────────────── Quantity memory ─────────────────
 // Per-food "last logged quantity" so the Add Food detail view defaults to
 // what the user actually eats. Stored as { foodId: lastQuantity }.
@@ -440,6 +523,26 @@ export const getDailyLog = async (date: string): Promise<DailyLog | null> => {
   }
 };
 
+/**
+ * Snapshot the user's CURRENT calorie target onto this log if it doesn't
+ * already have one. This is the key piece that makes streaks robust against
+ * future target changes — once a day is logged, the target it was judged
+ * against is locked in, so raising your goal next month doesn't retroactively
+ * break old streak days. Pure-local — doesn't hit the cloud, doesn't fail.
+ */
+const stampTargetOnLog = async (log: DailyLog): Promise<DailyLog> => {
+  if (log.targetCalories && log.targetCalories > 0) return log;
+  try {
+    const v = await AsyncStorage.getItem(PROFILE_KEY);
+    if (!v) return log;
+    const profile = JSON.parse(v) as UserProfile;
+    if (profile.targetCalories && profile.targetCalories > 0) {
+      log.targetCalories = profile.targetCalories;
+    }
+  } catch {}
+  return log;
+};
+
 export const addFoodToLog = async (date: string, food: FoodItem): Promise<void> => {
   let log = await getDailyLog(date);
   if (!log) {
@@ -459,6 +562,7 @@ export const addFoodToLog = async (date: string, food: FoodItem): Promise<void> 
   log.totalCarbs += food.carbs;
   log.totalFats += food.fats;
 
+  log = await stampTargetOnLog(log);
   await saveDailyLog(date, log);
 };
 
@@ -478,6 +582,7 @@ export const addWaterToLog = async (date: string, amount: number = 1): Promise<v
 
   try {
     log.waterIntake = Math.max(0, (log.waterIntake || 0) + amount);
+    log = await stampTargetOnLog(log);
     await saveDailyLog(date, log);
   } catch (e: any) {
     console.error('CRITICAL: addWaterToLog failed', e);
@@ -495,6 +600,7 @@ export const updateFoodInLog = async (date: string, updatedFood: FoodItem): Prom
     log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
     log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
     log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
+    log = await stampTargetOnLog(log);
     await saveDailyLog(date, log);
   }
 };
@@ -507,19 +613,21 @@ export const removeFoodFromLog = async (date: string, foodId: string): Promise<v
   log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
   log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
   log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
+  log = await stampTargetOnLog(log);
   await saveDailyLog(date, log);
 };
 
 export const removeMultipleFoodsFromLog = async (date: string, foodIds: string[]): Promise<void> => {
   let log = await getDailyLog(date);
   if (!log) return;
-  
+
   log.foods = log.foods.filter(f => !foodIds.includes(f.id));
   log.totalCalories = log.foods.reduce((acc, f) => acc + f.calories, 0);
   log.totalProtein = log.foods.reduce((acc, f) => acc + f.protein, 0);
   log.totalCarbs = log.foods.reduce((acc, f) => acc + f.carbs, 0);
   log.totalFats = log.foods.reduce((acc, f) => acc + f.fats, 0);
-  
+
+  log = await stampTargetOnLog(log);
   await saveDailyLog(date, log);
 };
 
@@ -716,10 +824,22 @@ export const setLastSeenStreakMilestone = async (n: number): Promise<void> => {
   } catch {}
 };
 
-export const computeKcalStreak = async (targetCalories: number): Promise<number> => {
-  if (!targetCalories || targetCalories <= 0) return 0;
-  const lo = targetCalories * 0.85;
-  const hi = targetCalories * 1.15;
+/**
+ * Walk backwards from today and count consecutive days the user landed
+ * within ±15% of their kcal goal.
+ *
+ * Each day is judged against the goal that was ACTIVE THAT DAY
+ * (`log.targetCalories` snapshotted at log time) — NOT the user's current
+ * goal. This is critical: if a user bulks from 2200 → 2800 kcal mid-month,
+ * their previous on-target days (2200 ± 15%) shouldn't suddenly fall out
+ * of band against the new 2800 target. The streak is a record of past
+ * adherence; changing today's goal can't rewrite history.
+ *
+ * Legacy logs (saved before this snapshot landed) fall back to the current
+ * target — same behaviour as before, no false invalidations.
+ */
+export const computeKcalStreak = async (currentTargetCalories: number): Promise<number> => {
+  if (!currentTargetCalories || currentTargetCalories <= 0) return 0;
   const dates = getRecentDateStrings(60).reverse(); // newest -> oldest
   let streak = 0;
   for (const d of dates) {
@@ -727,9 +847,20 @@ export const computeKcalStreak = async (targetCalories: number): Promise<number>
       const v = await AsyncStorage.getItem(`${LOGS_KEY}${d}`);
       if (!v) break;
       const log = JSON.parse(v) as DailyLog;
+
       // Cheat days preserve the streak even if calories are out of range,
       // as long as the user logged something.
       if (log?.cheatDay && log.foods.length > 0) { streak++; continue; }
+
+      // Use the day's snapshotted target if available, else fall back to
+      // the current target (handles legacy logs from before snapshotting
+      // was added).
+      const targetForThisDay = log?.targetCalories && log.targetCalories > 0
+        ? log.targetCalories
+        : currentTargetCalories;
+      const lo = targetForThisDay * 0.85;
+      const hi = targetForThisDay * 1.15;
+
       const kcal = log?.totalCalories ?? 0;
       if (kcal >= lo && kcal <= hi) streak++;
       else break;
@@ -752,6 +883,7 @@ export const setCheatDay = async (date: string, value: boolean): Promise<void> =
     };
   }
   log.cheatDay = value;
+  log = await stampTargetOnLog(log);
   await saveDailyLog(date, log);
 };
 

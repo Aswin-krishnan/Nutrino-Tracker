@@ -2,7 +2,7 @@ import React, { useState, useCallback, useContext, useEffect, useRef } from 'rea
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Dimensions, TouchableOpacity, Modal, TextInput, Platform, Animated, Easing, ActivityIndicator, Pressable } from 'react-native';
 import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import { useFocusEffect } from 'expo-router';
-import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard, flushPendingSync } from '../../src/utils/storage';
+import { getProfile, getDailyLog, addWaterToLog, updateFoodInLog, removeFoodFromLog, removeMultipleFoodsFromLog, getAuthState, getSyncStatus, SyncStatus, computeKcalStreak, getWeightHistory, getRecentTemplateIds, getLastSeenStreakMilestone, setLastSeenStreakMilestone, getCustomFoodTemplates, addFoodToLog, pushRecentTemplateId, saveWeightEntry, setCheatDay, getMealTemplates, saveMealTemplate, isWelcomeCardDismissed, dismissWelcomeCard, flushPendingSync, loadDashboardLocalBundle, isPacingAlertDismissedToday, dismissPacingAlertToday } from '../../src/utils/storage';
 import { getLocalDateString, getRecentDateStrings } from '../../src/utils/date';
 import { UserProfile, DailyLog, FoodItem, MealType, WeightEntry, CustomFoodTemplate, MealTemplate } from '../../src/types';
 import { LOCAL_FOOD_DB } from '../../src/utils/foodDatabase';
@@ -26,6 +26,7 @@ import { RingsHero } from '../../src/components/RingsHero';
 import { MinimalHero } from '../../src/components/MinimalHero';
 import { BentoHero } from '../../src/components/BentoHero';
 import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
+import { SmartSuggesterModal } from '../../src/components/SmartSuggesterModal';
 import { getDailyQuote } from '../../src/utils/quotes';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -86,6 +87,18 @@ export default function DashboardScreen() {
   // don't yank the user out of flow with a modal Alert.
   const toastRef = useRef<ToastHandle>(null);
 
+  // Smart suggester modal — "What can I eat now?"
+  const [suggesterVisible, setSuggesterVisible] = useState(false);
+
+  // Pacing alert dismiss state
+  const [pacingDismissedToday, setPacingDismissedToday] = useState(false);
+
+  // Stale-call cancellation: each call to loadData increments this counter,
+  // and any setState wrapped behind `isLatest()` only fires for the most
+  // recent call. Prevents the "swipe through dates fast → wrong totals
+  // appear briefly" race where older fetches overwrite newer state.
+  const loadDataCallId = useRef(0);
+
   // Theme configuration — driven by the active palette so users can swap
   // schemes from Profile and have it cascade across the dashboard.
   const c = palette[theme];
@@ -138,14 +151,25 @@ export default function DashboardScreen() {
    *    spinner is already gone.
    */
   const loadData = async (opts: { background?: boolean } = {}) => {
+    // Stale-call gate: capture this call's id, abort all setState if a
+    // newer call has started by the time our awaits resolve.
+    const myCall = ++loadDataCallId.current;
+    const isLatest = () => myCall === loadDataCallId.current;
     try {
-      const [prof, email, sync] = await Promise.all([getProfile(), getAuthState(), getSyncStatus()]);
+      const dateStr = getLocalDateString(currentDate);
+
+      // Single multiGet bundle for the fast-path data — one native bridge
+      // crossing instead of 4 sequential getItems via Promise.all.
+      const bundle = await loadDashboardLocalBundle(dateStr);
+      if (!isLatest()) return;
+      const prof = bundle.profile;
+      const email = bundle.authEmail;
+      const sync = bundle.syncStatus;
+      const daily = bundle.todayLog;
+
       setProfile(prof);
       setAuthEmail(email);
       setSyncStatus(sync);
-
-      const dateStr = getLocalDateString(currentDate);
-      const daily = await getDailyLog(dateStr);
       setLog(daily);
       setWater(daily?.waterIntake ?? 0);
       setInitialLoadDone(true);
@@ -154,21 +178,25 @@ export default function DashboardScreen() {
       // meals logged today. Once they log anything it auto-hides.
       if (!(daily && daily.foods.length > 0)) {
         const dismissed = await isWelcomeCardDismissed();
-        setShowWelcomeCard(!dismissed);
+        if (isLatest()) setShowWelcomeCard(!dismissed);
       } else {
         setShowWelcomeCard(false);
       }
 
+      // Pacing alert dismissal — checked once per loadData
+      const pDismissed = await isPacingAlertDismissedToday(dateStr);
+      if (isLatest()) setPacingDismissedToday(pDismissed);
+
       const isToday = dateStr === getLocalDateString(new Date());
       if (!isToday) {
-        setYesterdayLog(null);
+        if (isLatest()) setYesterdayLog(null);
         return;
       }
 
       // Yesterday for the "copy from yesterday's [meal]" shortcut
       const yDates = getRecentDateStrings(2);
       const yLog = await getDailyLog(yDates[0]);
-      setYesterdayLog(yLog);
+      if (isLatest()) setYesterdayLog(yLog);
 
       // Background: streak + 7-day + weights + recents. All in parallel,
       // none awaited at call-site (loadData itself isn't blocked by them).
@@ -176,28 +204,31 @@ export default function DashboardScreen() {
         (async () => {
           const dates = getRecentDateStrings(7);
           const logs = await Promise.all(dates.map(d => getDailyLog(d)));
-          setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
+          if (isLatest()) setWeekKcal(logs.map(l => l?.totalCalories ?? 0));
         })(),
         (async () => {
           if (prof?.targetCalories) {
             const streak = await computeKcalStreak(prof.targetCalories);
+            if (!isLatest()) return;
             setStreakDays(streak);
             // Streak-milestone celebration: trigger once per threshold crossed
             const lastSeen = await getLastSeenStreakMilestone();
             const MILESTONES = [7, 30, 100, 365];
             const newlyHit = MILESTONES.find(m => streak >= m && lastSeen < m);
-            if (newlyHit) {
+            if (newlyHit && isLatest()) {
               setMilestoneJustHit(newlyHit);
               await setLastSeenStreakMilestone(newlyHit);
             }
           }
         })(),
         (async () => {
-          setWeightHistory(await getWeightHistory(opts.background ? { localOnly: true } : undefined));
+          const w = await getWeightHistory(opts.background ? { localOnly: true } : undefined);
+          if (isLatest()) setWeightHistory(w);
         })(),
         (async () => {
           // Recents for the dashboard quick-add strip
           const [ids, customFoods] = await Promise.all([getRecentTemplateIds(), getCustomFoodTemplates()]);
+          if (!isLatest()) return;
           const allFoods = [...LOCAL_FOOD_DB, ...customFoods];
           const map = new Map(allFoods.map(f => [f.id, f] as const));
           setRecentFoods(ids.map(id => map.get(id)).filter(Boolean) as CustomFoodTemplate[]);
@@ -868,6 +899,77 @@ export default function DashboardScreen() {
         </EntranceView>
         )}
 
+        {/* Pacing alert — shows once per day between 11am–9pm if the user
+            is significantly behind/ahead of their daily kcal pace. */}
+        {profile && profile.targetCalories > 0 && isViewingToday && !pacingDismissedToday && (() => {
+          const now = new Date();
+          const hr = now.getHours();
+          if (hr < 11 || hr >= 21) return null;
+          const dayProgress = (hr + now.getMinutes() / 60) / 24;
+          const expected = profile.targetCalories * dayProgress;
+          const actual = consumedCal;
+          const diff = actual - expected;
+          // Only nudge if >= 18% off the daily target
+          if (Math.abs(diff) / profile.targetCalories < 0.18) return null;
+
+          const isBehind = diff < 0;
+          const remaining = Math.round(profile.targetCalories - actual);
+          const hoursLeft = Math.max(1, 24 - hr);
+          const perHour = Math.round(remaining / hoursLeft);
+          const accent = isBehind ? '#3b82f6' : '#f59e0b';
+
+          return (
+            <EntranceView delay={80}>
+              <View style={[styles.pacingCard, { backgroundColor: cardBg, borderColor: accent + '55' }]}>
+                <View style={[styles.pacingIcon, { backgroundColor: accent + '22' }]}>
+                  <Ionicons name={isBehind ? 'trending-down' : 'trending-up'} size={18} color={accent} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={[styles.pacingTitle, { color: textPrimary }]}>
+                    {isBehind ? "You're behind pace" : "You're ahead of pace"}
+                  </Text>
+                  <Text style={[styles.pacingBody, { color: textSecondary }]}>
+                    {isBehind
+                      ? `Need ~${perHour} kcal/hr for the next ${hoursLeft} hr to hit goal.`
+                      : `${Math.round(actual - expected)} kcal over the curve — ease up if you can.`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={async () => {
+                    await dismissPacingAlertToday(getLocalDateString(currentDate));
+                    setPacingDismissedToday(true);
+                  }}
+                  style={styles.pacingDismissBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="close" size={16} color={textSecondary} />
+                </TouchableOpacity>
+              </View>
+            </EntranceView>
+          );
+        })()}
+
+        {/* "What can I eat now?" — smart suggestion button */}
+        {profile && profile.targetCalories > 0 && isViewingToday && consumedCal < profile.targetCalories && (
+          <EntranceView delay={100}>
+            <PressableScale
+              onPress={() => setSuggesterVisible(true)}
+              style={[styles.suggesterBtn, { backgroundColor: cardBg, borderColor: palette.primary + '55' }]}
+            >
+              <View style={[styles.suggesterIcon, { backgroundColor: palette.primary + '22' }]}>
+                <Ionicons name="sparkles" size={16} color={palette.primary} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.suggesterTitle, { color: textPrimary }]}>What can I eat now?</Text>
+                <Text style={[styles.suggesterSub, { color: textSecondary }]}>
+                  Smart picks that fit your remaining macros
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.primary} />
+            </PressableScale>
+          </EntranceView>
+        )}
+
         {/* 7-day mini summary — only shown when viewing today */}
         {weekKcal.length === 7 && currentDate.toDateString() === new Date().toDateString() && (
           <EntranceView delay={120} style={styles.summaryRow}>
@@ -1361,6 +1463,16 @@ export default function DashboardScreen() {
         onClose={() => setMilestoneJustHit(null)}
       />
 
+      {/* Smart suggester — bottom sheet, recommends foods that fit remaining macros */}
+      <SmartSuggesterModal
+        visible={suggesterVisible}
+        onClose={() => setSuggesterVisible(false)}
+        profile={profile}
+        log={log}
+        dateISO={currentDate}
+        onLogged={() => loadData({ background: true })}
+      />
+
       {/* "Save as meal template" modal */}
       {savingMealKey && (
         <Pressable onPress={() => setSavingMealKey(null)} style={styles.tplBackdrop}>
@@ -1564,6 +1676,29 @@ const styles = StyleSheet.create({
   /** Bottom margin around the alt-style heroes so the next section
       (7-day summary / water) doesn't crowd the bottom edge. */
   heroSpacer: { marginBottom: 22 },
+
+  // Pacing alert (once-per-day "you're behind/ahead" nudge)
+  pacingCard: {
+    flexDirection: 'row', alignItems: 'center',
+    padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 14,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+  },
+  pacingIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  pacingTitle: { fontSize: 13, fontWeight: '900', letterSpacing: -0.2 },
+  pacingBody: { fontSize: 11, fontWeight: '500', marginTop: 2, lineHeight: 15 },
+  pacingDismissBtn: { padding: 6 },
+
+  // "What can I eat now?" entry button
+  suggesterBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 18,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
+  },
+  suggesterIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  suggesterTitle: { fontSize: 14, fontWeight: '900', letterSpacing: -0.2 },
+  suggesterSub: { fontSize: 11, fontWeight: '500', marginTop: 2 },
   quoteCard: {
     borderRadius: 16, padding: 16, borderWidth: 1, marginBottom: 18,
     flexDirection: 'column', position: 'relative',
