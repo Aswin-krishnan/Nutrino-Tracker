@@ -3,7 +3,8 @@ import { View, Text, TextInput, StyleSheet, ScrollView, Switch, KeyboardAvoiding
 import { showNutrinoAlert } from '../../src/components/NutrinoAlert';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { calculateProfileTargets, MACRO_PRESETS, macrosFromPercents } from '../../src/utils/calculations';
-import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState } from '../../src/utils/storage';
+import { saveProfile, getProfile, saveWeightEntry, getWeightHistory, getAuthState, getDailyLog } from '../../src/utils/storage';
+import { getRecentDateStrings } from '../../src/utils/date';
 import { WeightEntry, UserProfile, Gender, GoalType, ActivityLevel } from '../../src/types';
 import { palettes, PALETTE_LIST } from '../../src/theme/tokens';
 import { EntranceView } from '../../src/components/EntranceView';
@@ -108,6 +109,8 @@ export default function ProfileScreen() {
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [showFormula, setShowFormula] = useState(false);
   const [editing, setEditing] = useState<EditField>(null);
+  // 30-day adherence — % of days within ±15% of kcal target
+  const [adherence30d, setAdherence30d] = useState<{ pct: number; daysOnTarget: number; daysLogged: number } | null>(null);
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -119,6 +122,30 @@ export default function ProfileScreen() {
     const [data, email] = await Promise.all([getProfile(), getAuthState()]);
     setAuthEmail(email);
     setWeightHistory(await getWeightHistory());
+
+    // 30-day adherence — runs in the background, doesn't block first paint.
+    // Each on-target day = kcal within ±15% of THAT day's snapshotted target
+    // (matches streak math, so they agree). Counts days with no log as not
+    // logged, separate from days that were logged but missed the band.
+    if (data?.targetCalories) {
+      (async () => {
+        const dates = getRecentDateStrings(30);
+        const logs = await Promise.all(dates.map(d => getDailyLog(d)));
+        let daysLogged = 0;
+        let daysOnTarget = 0;
+        for (const log of logs) {
+          if (!log || log.foods.length === 0) continue;
+          daysLogged++;
+          const target = log.targetCalories || data.targetCalories;
+          const lo = target * 0.85;
+          const hi = target * 1.15;
+          if (log.totalCalories >= lo && log.totalCalories <= hi) daysOnTarget++;
+        }
+        const pct = daysLogged > 0 ? Math.round((daysOnTarget / daysLogged) * 100) : 0;
+        setAdherence30d({ pct, daysOnTarget, daysLogged });
+      })();
+    }
+
     if (data) {
       setProfile(data);
       setName(data.name || '');
@@ -436,7 +463,15 @@ export default function ProfileScreen() {
           onSave: async (v) => {
             const tw = parseFloat(v) || undefined;
             setTargetWeight(v); closeEdit();
-            await persistProfile({ targetWeight: tw });
+            // Anchor the start weight the first time a target is set so the
+            // Goal Journey card can show "you're X% of the way there." Don't
+            // re-anchor on every edit — that would erase progress visually
+            // when users tweak the target mid-cut.
+            const patch: Partial<UserProfile> = { targetWeight: tw };
+            if (tw && profile && profile.startWeight === undefined && wNum > 0) {
+              patch.startWeight = wNum;
+            }
+            await persistProfile(patch);
           },
         };
       case 'waterGoal':
@@ -480,6 +515,35 @@ export default function ProfileScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}>
 
+          {/* Page header — eyebrow + title row matches the rest of the
+              app's tab headers (Reminders, Studio, Add Food). The 30-day
+              adherence pill on the right gives users a "how am I doing"
+              cue at a glance without scrolling to insights. */}
+          <EntranceView>
+            <View style={profileHeaderStyles.headerBlock}>
+              <View style={{ flex: 1 }}>
+                <Text style={[profileHeaderStyles.eyebrow, { color: palette.primary }]}>YOUR PROFILE</Text>
+                <Text style={[profileHeaderStyles.title, { color: c.textPrimary }]}>
+                  {(name || 'Hey').split(' ')[0]}
+                </Text>
+              </View>
+              {adherence30d && adherence30d.daysLogged >= 3 && (
+                <View style={[
+                  profileHeaderStyles.adherencePill,
+                  {
+                    backgroundColor: (adherence30d.pct >= 70 ? '#10b981' : adherence30d.pct >= 50 ? '#f59e0b' : '#ef4444') + '1f',
+                    borderColor:    (adherence30d.pct >= 70 ? '#10b981' : adherence30d.pct >= 50 ? '#f59e0b' : '#ef4444') + '50',
+                  },
+                ]}>
+                  <Text style={[profileHeaderStyles.adherenceLabel, {
+                    color: adherence30d.pct >= 70 ? '#10b981' : adherence30d.pct >= 50 ? '#f59e0b' : '#ef4444',
+                  }]}>30-DAY HIT</Text>
+                  <Text style={[profileHeaderStyles.adherenceValue, { color: c.textPrimary }]}>{adherence30d.pct}%</Text>
+                </View>
+              )}
+            </View>
+          </EntranceView>
+
           {/* Identity card — premium frosted feel with a subtle accent
               gradient strip on the left that picks up the active palette. */}
           <EntranceView>
@@ -500,23 +564,92 @@ export default function ProfileScreen() {
                   >
                     <Text style={styles.avatarText}>{initials}</Text>
                   </LinearGradient>
-                  {/* Subtle status dot */}
-                  <View style={[styles.avatarStatusDot, { backgroundColor: '#10b981', borderColor: c.surface }]} />
+                  {/* Removed the always-green "online" dot — it was misleading
+                      since it implied a presence/online state that doesn't
+                      apply in a personal nutrition app. */}
                 </View>
                 <View style={{ flex: 1, marginLeft: 14 }}>
                   <Text style={[styles.identityName, { color: c.textPrimary }]} numberOfLines={1}>{displayName}</Text>
                   <Text style={[styles.identityEmail, { color: c.textSecondary }]} numberOfLines={1}>{authEmail || '...'}</Text>
+                  {/* Goal pill — now context-rich. Shows delta + units so
+                      "Cutting · 2.3 kg to go" reads as a real status, not
+                      just a label. */}
                   <View style={[styles.goalPill, { backgroundColor: palette.primary + '20', borderColor: palette.primary + '40' }]}>
                     <View style={[styles.goalPillDot, { backgroundColor: palette.primary }]} />
-                    <Text style={[styles.goalPillText, { color: palette.primary }]}>{GOAL_LABELS[goal]}</Text>
+                    <Text style={[styles.goalPillText, { color: palette.primary }]}>
+                      {GOAL_LABELS[goal]}
+                      {tgtW > 0 && wNum > 0 && goal !== 'maintenance' && (() => {
+                        const deltaKg = goal === 'cutting' ? wNum - tgtW : tgtW - wNum;
+                        if (deltaKg > 0.05) return ` · ${deltaKg.toFixed(1)} kg to go`;
+                        if (deltaKg <= 0.05 && deltaKg > -0.5) return ' · at goal!';
+                        return ` · past goal by ${Math.abs(deltaKg).toFixed(1)} kg`;
+                      })()}
+                    </Text>
                   </View>
                 </View>
-                <PressableScale onPress={() => router.push('/settings')} style={[styles.cogBtn, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}>
+                <PressableScale
+                  onPress={() => router.push('/settings')}
+                  style={[styles.cogBtn, { backgroundColor: c.surfaceMuted, borderColor: c.border }]}
+                >
                   <Ionicons name="settings-outline" size={18} color={c.textPrimary} />
                 </PressableScale>
               </View>
             </View>
           </EntranceView>
+
+          {/* Goal progress — only when there's actually a target weight
+              + current weight to compare. Shows the journey at a glance
+              without making the user mentally do the subtraction. */}
+          {tgtW > 0 && wNum > 0 && goal !== 'maintenance' && profile?.startWeight !== undefined && (
+            <EntranceView delay={45}>
+              {(() => {
+                const start = profile.startWeight && profile.startWeight > 0 ? profile.startWeight : wNum;
+                const totalDelta = Math.abs(start - tgtW);
+                const doneDelta  = Math.abs(start - wNum);
+                const pct = totalDelta > 0 ? Math.max(0, Math.min(100, (doneDelta / totalDelta) * 100)) : 0;
+                const remaining = goal === 'cutting' ? wNum - tgtW : tgtW - wNum;
+                const onPath = remaining >= -0.5;
+                return (
+                  <View style={[styles.cardPremium, { backgroundColor: c.surface, borderColor: c.border, padding: 16, marginBottom: 18 }]}>
+                    <View style={styles.goalProgressHeader}>
+                      <Text style={[styles.goalProgressLabel, { color: c.textSecondary }]}>GOAL JOURNEY</Text>
+                      <Text style={[styles.goalProgressPct, { color: palette.primary }]}>{Math.round(pct)}%</Text>
+                    </View>
+                    <View style={styles.goalProgressEnds}>
+                      <View style={{ alignItems: 'flex-start' }}>
+                        <Text style={[styles.goalProgressEndLabel, { color: c.textMuted }]}>START</Text>
+                        <Text style={[styles.goalProgressEndValue, { color: c.textPrimary }]}>{start.toFixed(1)} kg</Text>
+                      </View>
+                      <View style={{ flex: 1, alignItems: 'center' }}>
+                        <Text style={[styles.goalProgressNowLabel, { color: c.textMuted }]}>NOW</Text>
+                        <Text style={[styles.goalProgressNowValue, { color: palette.primary }]}>{wNum.toFixed(1)} kg</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[styles.goalProgressEndLabel, { color: c.textMuted }]}>TARGET</Text>
+                        <Text style={[styles.goalProgressEndValue, { color: c.textPrimary }]}>{tgtW.toFixed(1)} kg</Text>
+                      </View>
+                    </View>
+                    <View style={[styles.goalProgressTrack, { backgroundColor: c.surfaceMuted }]}>
+                      <View
+                        style={[
+                          styles.goalProgressFill,
+                          {
+                            width: `${pct}%`,
+                            backgroundColor: onPath ? palette.primary : '#10b981',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={[styles.goalProgressFooter, { color: c.textSecondary }]}>
+                      {onPath
+                        ? `${Math.abs(remaining).toFixed(1)} kg ${goal === 'cutting' ? 'to lose' : 'to gain'} · keep going`
+                        : `Past target by ${Math.abs(remaining).toFixed(1)} kg · maintain or set a new goal`}
+                    </Text>
+                  </View>
+                );
+              })()}
+            </EntranceView>
+          )}
 
           {/* Targets hero */}
           <EntranceView delay={60}>
@@ -914,6 +1047,24 @@ const FormulaRow: React.FC<{ label: string; value: string }> = ({ label, value }
 
 // ── Styles ────────────────────────────────────────────────────────────
 
+// Header styles split into their own object so they don't clutter the
+// main `styles` block (which has 80+ entries already).
+const profileHeaderStyles = StyleSheet.create({
+  headerBlock: {
+    flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',
+    marginTop: 4, marginBottom: 18,
+  },
+  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 4 },
+  title: { fontSize: 32, fontWeight: '900', letterSpacing: -0.8 },
+  adherencePill: {
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 14, borderWidth: 1, marginTop: 4,
+    minWidth: 80, alignItems: 'center',
+  },
+  adherenceLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  adherenceValue: { fontSize: 16, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 20 },
@@ -993,6 +1144,24 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.07, shadowRadius: 14, elevation: 3,
   },
+
+  // ── Goal-progress card ────────────────────────────────────────────────
+  goalProgressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  goalProgressLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
+  goalProgressPct: { fontSize: 16, fontWeight: '900', letterSpacing: -0.3 },
+  goalProgressEnds: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end',
+    marginBottom: 12,
+  },
+  goalProgressEndLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  goalProgressEndValue: { fontSize: 13, fontWeight: '800', letterSpacing: -0.2 },
+  goalProgressNowLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1, marginBottom: 2 },
+  goalProgressNowValue: { fontSize: 18, fontWeight: '900', letterSpacing: -0.4 },
+  goalProgressTrack: {
+    height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 10,
+  },
+  goalProgressFill: { height: '100%', borderRadius: 4 },
+  goalProgressFooter: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16 },
   rowIconWrap: {
     width: 28, height: 28, borderRadius: 9,

@@ -33,6 +33,11 @@ export interface UserProfile {
   /** When `macroPreset === 'custom'`, the user-entered split percentages.
    *  Must sum to ~100. */
   customMacroSplitPct?: { protein: number; carbs: number; fats: number };
+  /** Anchor weight at the start of the current goal phase (kg). Used by
+   *  Profile's goal-progress card to show "X% of the way from start to
+   *  target." Captured the first time the user sets a target weight, and
+   *  re-anchored when they explicitly start a new goal phase. */
+  startWeight?: number;
 }
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
