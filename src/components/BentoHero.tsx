@@ -90,11 +90,13 @@ export const BentoHero: React.FC<Props> = ({
         </View>
       </LinearGradient>
 
-      {/* MACRO ROW — 3 tiles */}
+      {/* MACRO ROW — colors derive from the palette's macro tokens so
+          every theme renders a coherent triad rather than hardcoded
+          teal/blue/amber. */}
       <View style={styles.macroRow}>
-        <MacroTile label="Protein" value={proteinConsumed} target={proteinTarget} pct={proteinPct} color="#14b8a6" surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
-        <MacroTile label="Carbs" value={carbsConsumed} target={carbsTarget} pct={carbsPct} color={palette.primary} surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
-        <MacroTile label="Fat" value={fatConsumed} target={fatTarget} pct={fatPct} color="#f59e0b" surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
+        <MacroTile label="Protein" value={proteinConsumed} target={proteinTarget} pct={proteinPct} color={palette.macroProtein[1]} surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
+        <MacroTile label="Carbs"   value={carbsConsumed}   target={carbsTarget}   pct={carbsPct}   color={palette.macroCarbs[1]}   surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
+        <MacroTile label="Fat"     value={fatConsumed}     target={fatTarget}     pct={fatPct}     color={palette.macroFats[1]}    surface={c.surface} border={c.border} textPrimary={c.textPrimary} textSecondary={c.textSecondary} isDark={isDark} />
       </View>
     </View>
   );

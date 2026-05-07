@@ -52,11 +52,13 @@ export const RingsHero: React.FC<Props> = ({
   // Track tint — slightly visible against surface
   const trackBg = isDark ? '#1e293b' : '#e2e8f0';
 
-  // Macro colors. Outer ring gets the protein color (most important macro
-  // visually) while the palette's primary stays as a brand accent below.
-  const proteinColor = '#14b8a6';   // teal (outer)
-  const carbsColor = palette.primary; // brand blue (middle)
-  const fatColor = '#f59e0b';        // amber (inner)
+  // Macro colors derived from the active palette so each theme (Mango
+  // Sunset, Onyx, Forest Run, Indigo Pulse) renders its own coherent
+  // macro triad instead of the same hardcoded teal/blue/amber. Falls back
+  // to the palette's existing macro tokens.
+  const proteinColor = palette.macroProtein[1];  // outer
+  const carbsColor   = palette.macroCarbs[1];    // middle
+  const fatColor     = palette.macroFats[1];     // inner
 
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>

@@ -28,6 +28,8 @@ import { BentoHero } from '../../src/components/BentoHero';
 import { MilestoneCelebration } from '../../src/components/MilestoneCelebration';
 import { SmartSuggesterModal } from '../../src/components/SmartSuggesterModal';
 import { getDailyQuote } from '../../src/utils/quotes';
+import { successFeedback, celebrationFeedback, tapFeedback, useReduceMotion } from '../../src/utils/feedback';
+import { useIsFocused } from '@react-navigation/native';
 import { useDate } from '../../src/context/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { APP_VERSION } from '../../src/utils/version';
@@ -217,6 +219,7 @@ export default function DashboardScreen() {
             const newlyHit = MILESTONES.find(m => streak >= m && lastSeen < m);
             if (newlyHit && isLatest()) {
               setMilestoneJustHit(newlyHit);
+              celebrationFeedback(); // tactile cheer
               await setLastSeenStreakMilestone(newlyHit);
             }
           }
@@ -336,6 +339,7 @@ export default function DashboardScreen() {
       const dateStr = getLocalDateString(currentDate);
       await addFoodToLog(dateStr, item);
       await pushRecentTemplateId(t.id);
+      successFeedback();
       toastRef.current?.show(`Added ${t.name}`, 'success');
       loadData({ background: true });
     } catch {
@@ -526,10 +530,15 @@ export default function DashboardScreen() {
   const weekAvg = weekKcal.length > 0 ? Math.round(weekKcal.reduce((a, b) => a + b, 0) / weekKcal.length) : 0;
   const weekMax = Math.max(1, ...weekKcal);
 
-  // Streak flame pulse — only animates while the streak is active.
+  // Streak flame pulse — only animates while the streak is active AND
+  // the dashboard tab is focused. Without `useIsFocused`, the loop kept
+  // running in the background while user was on Studio/Reminders. Also
+  // respects the system reduce-motion preference.
   const flamePulse = useRef(new Animated.Value(1)).current;
+  const isScreenFocused = useIsFocused();
+  const reduceMotion = useReduceMotion();
   useEffect(() => {
-    if (streakDays > 0) {
+    if (streakDays > 0 && isScreenFocused && !reduceMotion) {
       const loop = Animated.loop(
         Animated.sequence([
           Animated.timing(flamePulse, { toValue: 1.18, duration: 900, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
@@ -538,8 +547,11 @@ export default function DashboardScreen() {
       );
       loop.start();
       return () => loop.stop();
+    } else {
+      // Reset to 1 so flame doesn't get stuck mid-pulse when paused.
+      flamePulse.setValue(1);
     }
-  }, [streakDays]);
+  }, [streakDays, isScreenFocused, reduceMotion]);
 
   // Goal-hit celebration: when kcal lands within 95–105% of target, briefly
   // pulse + glow the hero card emerald. Computed from raw state so it's

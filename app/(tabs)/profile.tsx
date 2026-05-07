@@ -695,6 +695,50 @@ export default function ProfileScreen() {
             </PressableScale>
           </Section>
 
+          {/* EXPLORE — direct links to surfaces that used to live behind
+              the Settings gear icon. Consolidating reduces the "where is
+              that thing again?" friction for users who'd otherwise have
+              to dig 2 levels deep to reach Insights or Wrapped. */}
+          <Section label="EXPLORE" color={c.textSecondary} accent="#3b82f6">
+            <View style={[styles.cardPremium, { backgroundColor: c.surface, borderColor: c.border, padding: 0 }]}>
+              <ProfileLinkRow
+                icon="bar-chart"
+                label="Insights"
+                sub="30-day trends · year heat map"
+                accent="#0ea5e9"
+                c={c}
+                onPress={() => router.push('/insights')}
+              />
+              <Divider color={c.border} />
+              <ProfileLinkRow
+                icon="ribbon"
+                label="Nutrino Wrapped"
+                sub="Your year in food — shareable"
+                accent="#a855f7"
+                c={c}
+                onPress={() => router.push('/wrapped')}
+              />
+              <Divider color={c.border} />
+              <ProfileLinkRow
+                icon="notifications"
+                label="Reminders"
+                sub="Meal · water · weigh-in nudges"
+                accent="#f59e0b"
+                c={c}
+                onPress={() => router.push('/(tabs)/reminders')}
+              />
+              <Divider color={c.border} />
+              <ProfileLinkRow
+                icon="cloud-upload"
+                label="Account & data"
+                sub="Sync · export · sign-out · wipe"
+                accent="#10b981"
+                c={c}
+                onPress={() => router.push('/account')}
+              />
+            </View>
+          </Section>
+
           {/* WEIGHT TRACKING */}
           <Section label="WEIGHT TRACKING" color={c.textSecondary} accent="#f59e0b">
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 18 }]}>
@@ -839,6 +883,26 @@ const StatRow: React.FC<{
 
 const Divider: React.FC<{ color: string }> = ({ color }) => (
   <View style={{ height: StyleSheet.hairlineWidth, marginHorizontal: 14, backgroundColor: color }} />
+);
+
+const ProfileLinkRow: React.FC<{
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  sub?: string;
+  accent: string;
+  c: { textPrimary: string; textSecondary: string; textMuted: string };
+  onPress: () => void;
+}> = ({ icon, label, sub, accent, c, onPress }) => (
+  <PressableScale onPress={onPress} style={styles.row}>
+    <View style={[styles.rowIconWrap, { backgroundColor: accent + '22' }]}>
+      <Ionicons name={icon} size={14} color={accent} />
+    </View>
+    <View style={{ flex: 1 }}>
+      <Text style={[styles.rowLabel, { color: c.textPrimary, fontWeight: '800' }]}>{label}</Text>
+      {sub && <Text style={{ fontSize: 11, fontWeight: '500', color: c.textSecondary, marginTop: 1 }}>{sub}</Text>}
+    </View>
+    <Ionicons name="chevron-forward" size={16} color={c.textMuted} />
+  </PressableScale>
 );
 
 const FormulaRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (

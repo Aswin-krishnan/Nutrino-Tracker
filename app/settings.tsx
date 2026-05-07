@@ -8,7 +8,22 @@ import { usePalette } from '../src/context/ThemeContext';
 import { PressableScale } from '../src/components/PressableScale';
 import { EntranceView } from '../src/components/EntranceView';
 import { APP_VERSION } from '../src/utils/version';
+import { shareApp, openStoreReview, markRatePromptShown } from '../src/utils/growth';
 
+/**
+ * Settings — pared down to "About + Growth" now that the IA is consolidated.
+ *
+ * Every functional preference / surface used to live behind this gear icon
+ * and overlapped confusingly with Profile, Studio, and Account. After the
+ * IA cleanup:
+ *   - Profile = your data + direct links to Insights/Wrapped/Account/Reminders
+ *   - Studio  = appearance (theme/dark mode/dashboard style)
+ *   - Settings (this) = About + Share + Rate + What's new (small, low-traffic)
+ *   - Account (still reachable from Profile) = sign-out / wipe / export
+ *
+ * The gear icon on Profile still opens this so users have a place to
+ * find About, Share, and Rate.
+ */
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -30,7 +45,7 @@ export default function SettingsScreen() {
           <View style={{ width: 40 }} />
         </View>
 
-        {/* Appearance moved to its own tab — tell users where to find it */}
+        {/* Studio promo */}
         <EntranceView delay={40}>
           <PressableScale
             onPress={() => router.push('/(tabs)/studio')}
@@ -42,42 +57,36 @@ export default function SettingsScreen() {
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={[styles.studioPromoTitle, { color: palette.primary }]}>Studio</Text>
               <Text style={[styles.studioPromoSub, { color: c.textSecondary }]}>
-                Theme, dark mode, dashboard style — all live in the Studio tab now.
+                Theme, dark mode, dashboard style — all live in the Studio tab.
               </Text>
             </View>
             <Ionicons name="arrow-forward" size={18} color={palette.primary} />
           </PressableScale>
         </EntranceView>
 
-        {/* ───── DATA & ACCOUNT ───── */}
+        {/* ───── SUPPORT NUTRINO ───── */}
         <EntranceView delay={80}>
-          <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 24 }]}>DATA & ACCOUNT</Text>
+          <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 24 }]}>SUPPORT NUTRINO</Text>
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 0 }]}>
             <Row
-              icon="cloud-upload-outline"
-              label="Sync & account"
-              sub="Manage cloud sync, sign in/out, wipe local"
-              c={c}
-              onPress={() => router.push('/account')}
-              palette={palette}
+              icon="share-social-outline"
+              label="Share with friends"
+              sub="Send Nutrino to someone who'd love it"
+              c={c} palette={palette}
+              onPress={() => shareApp()}
+              accent="#10b981"
             />
             <View style={[styles.divider, { backgroundColor: c.border }]} />
             <Row
-              icon="bar-chart-outline"
-              label="Insights"
-              sub="30-day trends, top foods, heat map"
-              c={c}
-              onPress={() => router.push('/insights')}
-              palette={palette}
-            />
-            <View style={[styles.divider, { backgroundColor: c.border }]} />
-            <Row
-              icon="ribbon-outline"
-              label="Nutrino Wrapped"
-              sub="Your year in food — shareable card"
-              c={c}
-              onPress={() => router.push('/wrapped')}
-              palette={palette}
+              icon="star-outline"
+              label="Rate the app"
+              sub="If you're enjoying it, a 5-star review helps a ton"
+              c={c} palette={palette}
+              onPress={async () => {
+                await markRatePromptShown('rated');
+                openStoreReview();
+              }}
+              accent="#f59e0b"
             />
           </View>
         </EntranceView>
@@ -86,36 +95,28 @@ export default function SettingsScreen() {
         <EntranceView delay={120}>
           <Text style={[styles.sectionLabel, { color: c.textSecondary, marginTop: 24 }]}>ABOUT</Text>
           <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <View style={styles.row}>
-              <View style={styles.rowLeft}>
-                <Ionicons name="information-circle-outline" size={18} color={palette.primary} style={{ marginRight: 12 }} />
-                <Text style={[styles.rowLabel, { color: c.textPrimary }]}>Version</Text>
-              </View>
+            <View style={styles.aboutRow}>
+              <Ionicons name="information-circle-outline" size={18} color={palette.primary} style={{ marginRight: 12 }} />
+              <Text style={[styles.rowLabel, { color: c.textPrimary, flex: 1 }]}>Version</Text>
               <Text style={[styles.rowValue, { color: c.textSecondary }]}>v{APP_VERSION}</Text>
             </View>
           </View>
+          <Text style={[styles.footHint, { color: c.textMuted }]}>
+            Track what you eat. Hit your goals. Made with care.
+          </Text>
         </EntranceView>
       </ScrollView>
     </LinearGradient>
   );
 }
 
-const Row = ({
-  icon, label, sub, c, palette, onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  sub?: string;
-  c: any;
-  palette: any;
-  onPress: () => void;
-}) => (
-  <TouchableOpacity onPress={onPress} activeOpacity={0.65} style={styles.rowFull}>
-    <View style={[styles.rowIconWrap, { backgroundColor: palette.primary + '20' }]}>
-      <Ionicons name={icon} size={18} color={palette.primary} />
+const Row = ({ icon, label, sub, c, palette, onPress, accent }: any) => (
+  <TouchableOpacity onPress={onPress} activeOpacity={0.65} style={styles.rowFull} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
+    <View style={[styles.rowIconWrap, { backgroundColor: (accent || palette.primary) + '22' }]}>
+      <Ionicons name={icon} size={18} color={accent || palette.primary} />
     </View>
     <View style={{ flex: 1, marginLeft: 12 }}>
-      <Text style={[styles.rowLabel, { color: c.textPrimary }]}>{label}</Text>
+      <Text style={[styles.rowLabel, { color: c.textPrimary, fontWeight: '800' }]}>{label}</Text>
       {sub && <Text style={[styles.rowSub, { color: c.textSecondary }]}>{sub}</Text>}
     </View>
     <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
@@ -131,11 +132,6 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10, paddingHorizontal: 4 },
 
   card: { borderRadius: 18, padding: 16, borderWidth: 1 },
-  cardTitle: { fontSize: 14, fontWeight: '900' },
-  cardSub: { fontSize: 11, fontWeight: '500', marginTop: 2, marginBottom: 12 },
-
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  rowLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   rowLabel: { fontSize: 14, fontWeight: '700' },
   rowSub: { fontSize: 11, fontWeight: '500', marginTop: 2 },
   rowValue: { fontSize: 13, fontWeight: '700' },
@@ -143,13 +139,15 @@ const styles = StyleSheet.create({
   rowIconWrap: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 16 },
 
-  // "Studio" promo card pointing users to the dedicated tab
+  aboutRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
+
   studioPromo: {
     flexDirection: 'row', alignItems: 'center',
-    padding: 14, borderRadius: 16, borderWidth: 1,
-    marginBottom: 6,
+    padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 6,
   },
   studioPromoIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   studioPromoTitle: { fontSize: 15, fontWeight: '900', letterSpacing: -0.2 },
   studioPromoSub: { fontSize: 11, fontWeight: '500', marginTop: 2, lineHeight: 15 },
+
+  footHint: { fontSize: 11, fontWeight: '500', textAlign: 'center', marginTop: 20, fontStyle: 'italic' },
 });

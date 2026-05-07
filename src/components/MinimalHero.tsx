@@ -73,13 +73,14 @@ export const MinimalHero: React.FC<Props> = ({
         <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: over ? '#ef4444' : palette.primary }]} />
       </View>
 
-      {/* Single-line macro summary — minimal, readable */}
+      {/* Single-line macro summary — uses palette's macro tokens so each
+          theme has its own coherent macro triad instead of hardcoded blue/teal/amber. */}
       <View style={styles.macroLine}>
-        <MacroDot label="P" value={`${Math.round(proteinConsumed)}/${Math.round(proteinTarget)}g`} pct={proteinPct} color="#14b8a6" textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
+        <MacroDot label="P" value={`${Math.round(proteinConsumed)}/${Math.round(proteinTarget)}g`} pct={proteinPct} color={palette.macroProtein[1]} textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
         <View style={[styles.divider, { backgroundColor: c.border }]} />
-        <MacroDot label="C" value={`${Math.round(carbsConsumed)}/${Math.round(carbsTarget)}g`} pct={carbsPct} color={palette.primary} textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
+        <MacroDot label="C" value={`${Math.round(carbsConsumed)}/${Math.round(carbsTarget)}g`}     pct={carbsPct}   color={palette.macroCarbs[1]}   textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
         <View style={[styles.divider, { backgroundColor: c.border }]} />
-        <MacroDot label="F" value={`${Math.round(fatConsumed)}/${Math.round(fatTarget)}g`} pct={fatPct} color="#f59e0b" textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
+        <MacroDot label="F" value={`${Math.round(fatConsumed)}/${Math.round(fatTarget)}g`}         pct={fatPct}     color={palette.macroFats[1]}    textPrimary={c.textPrimary} textSecondary={c.textSecondary} />
       </View>
     </View>
   );

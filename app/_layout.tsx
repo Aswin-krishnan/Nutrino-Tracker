@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { getAuthState, getProfile, flushPendingSync } from '../src/utils/storage';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../src/config/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider, usePalette } from '../src/context/ThemeContext';
 import { DateProvider } from '../src/context/DateContext';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,6 +14,7 @@ import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NutrinoAlertHost } from '../src/components/NutrinoAlert';
 import { PremiumSplash } from '../src/components/PremiumSplash';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
 
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -56,7 +58,7 @@ export default function RootLayout() {
     // mostly idle and can pick up routing without the user noticing.
     const HEAVY_WORK_DELAY_MS = 700;
 
-    const initApp = () => {
+    const initApp = async () => {
       try {
         if (Platform.OS === 'android') {
           // Fire-and-forget — don't await; the channel doesn't need to exist
@@ -95,8 +97,18 @@ export default function RootLayout() {
           }
         }, HEAVY_WORK_DELAY_MS);
 
-        // Cinematic splash plays for ~2.4s, then exits.
-        setTimeout(() => setShowAnimatedSplash(false), 2400);
+        // Cinematic splash duration. First-ever launch: full 2.4s for the
+        // cinematic intro (sets the tone). Subsequent launches: shorter
+        // 1.2s — the user has seen the brand reveal already and just
+        // wants to get to the app. Persisted via AsyncStorage flag.
+        const SPLASH_SEEN_KEY = '@nutrino_splash_seen';
+        const splashSeen = await AsyncStorage.getItem(SPLASH_SEEN_KEY);
+        const splashDuration = splashSeen ? 1200 : 2400;
+        if (!splashSeen) {
+          // Fire-and-forget — set the flag so next launch is short.
+          AsyncStorage.setItem(SPLASH_SEEN_KEY, '1').catch(() => {});
+        }
+        setTimeout(() => setShowAnimatedSplash(false), splashDuration);
       } catch (e) {
         console.warn('initApp error:', e);
         setShowAnimatedSplash(false);
@@ -136,6 +148,7 @@ export default function RootLayout() {
   }
 
   return (
+    <ErrorBoundary>
     <SafeAreaProvider>
       <ThemeProvider>
         <DateProvider>
@@ -147,6 +160,7 @@ export default function RootLayout() {
         </DateProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
 

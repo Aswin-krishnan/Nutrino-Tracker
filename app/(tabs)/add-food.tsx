@@ -19,6 +19,8 @@ import {
   toggleFavorite as toggleFavoriteStorage,
   loadAddFoodLocalBundle,
 } from '../../src/utils/storage';
+import { shortUuid } from '../../src/utils/uuid';
+import { successFeedback, tapFeedback } from '../../src/utils/feedback';
 import { MealTemplate } from '../../src/types';
 import { getLocalDateString, guessMealType } from '../../src/utils/date';
 import { LOCAL_FOOD_DB, searchFoods } from '../../src/utils/foodDatabase';
@@ -307,6 +309,7 @@ export default function AddFoodScreen() {
       };
       await addFoodToLog(logDate, finalItem);
       await pushRecentTemplateId(selectedTemplate.id);
+      successFeedback();
 
       // Remember this quantity for next time the user logs this food.
       const qty = parseFloat(multiplierVal) || 0;
@@ -389,20 +392,41 @@ export default function AddFoodScreen() {
       showToast('Add a name and a base quantity', 'error');
       return;
     }
+    // Validate inputs — clamp to sane ranges so users can't pollute their
+    // log with negative-calorie banana or 9999-protein chicken.
+    const qty = parseFloat(cQty);
+    if (isNaN(qty) || qty <= 0 || qty > 10000) {
+      showToast('Base quantity must be 1–10000', 'error');
+      return;
+    }
+    const kcal = parseFloat(cKcal) || 0;
+    const pro  = parseFloat(cPro)  || 0;
+    const carb = parseFloat(cCarb) || 0;
+    const fat  = parseFloat(cFat)  || 0;
+    if (kcal < 0 || pro < 0 || carb < 0 || fat < 0) {
+      showToast('Macros can\'t be negative', 'error');
+      return;
+    }
+    if (kcal > 5000 || pro > 500 || carb > 1000 || fat > 500) {
+      showToast('Those macros look unrealistic — double-check', 'error');
+      return;
+    }
     if (isSavingTemplate) return;
     setIsSavingTemplate(true);
     try {
-      const id = editingTemplateId ?? `custom_${Date.now()}`;
+      // UUID-style ID (Date.now() prefix + random) so two templates created
+      // in the same millisecond can't collide.
+      const id = editingTemplateId ?? shortUuid('custom_');
       const gpp = parseFloat(cGramsPerPiece);
       const nft: CustomFoodTemplate = {
         id,
-        name: cName.trim(),
-        baseQuantity: parseFloat(cQty) || 100,
+        name: cName.trim().slice(0, 80), // cap name length too
+        baseQuantity: qty,
         baseUnit: cUnit.trim(),
-        baseCalories: parseFloat(cKcal) || 0,
-        baseProtein:  parseFloat(cPro)  || 0,
-        baseCarbs:    parseFloat(cCarb) || 0,
-        baseFats:     parseFloat(cFat)  || 0,
+        baseCalories: kcal,
+        baseProtein:  pro,
+        baseCarbs:    carb,
+        baseFats:     fat,
         ...(isPieceLikeUnit && !isNaN(gpp) && gpp > 0 ? { gramsPerPiece: gpp } : {}),
       };
       await saveCustomFoodTemplate(nft);
