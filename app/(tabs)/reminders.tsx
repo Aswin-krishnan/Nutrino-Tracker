@@ -231,21 +231,25 @@ export default function RemindersScreen() {
       const id = `meal_${key}`;
       await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
       const t = times[key];
-      await Notifications.scheduleNotificationAsync({
-        identifier: id,
-        content: {
-          title: MEAL_CONTENT[key].title,
-          body: MEAL_CONTENT[key].body,
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.MAX,
-          channelId: 'default',
-        } as any,
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: t.hour,
-          minute: t.minute,
-        } as any,
-      });
+      try {
+        await Notifications.scheduleNotificationAsync({
+          identifier: id,
+          content: {
+            title: MEAL_CONTENT[key].title,
+            body: MEAL_CONTENT[key].body,
+            sound: true,
+            priority: Notifications.AndroidNotificationPriority.MAX,
+            channelId: 'default',
+          } as any,
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DAILY,
+            hour: t.hour,
+            minute: t.minute,
+          } as any,
+        });
+      } catch (e) {
+        console.warn(`[reminders] failed to schedule ${id}`, e);
+      }
     }
   };
 
@@ -284,22 +288,50 @@ export default function RemindersScreen() {
   const scheduleWater = async (start: number, end: number) => {
     await cancelAllWater();
     const lo = Math.max(0, Math.min(23, start));
-    const hi = Math.max(lo, Math.min(23, end));
-    for (let h = lo; h <= hi; h++) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: `water_h${h}`,
-        content: {
-          title: 'Hydration check 💧',
-          body: 'Time to sip some water.',
-          sound: true,
-          priority: Notifications.AndroidNotificationPriority.HIGH,
-          channelId: 'default',
-        } as any,
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: h,
-          minute: 0,
-        } as any,
+    const hi = Math.max(0, Math.min(23, end));
+
+    // Build the list of hours to schedule. Supports overnight windows
+    // (e.g., start=20 / end=6 wraps midnight: 20,21,22,23,0,1,2,3,4,5,6)
+    // — previously this silently scheduled NOTHING because hi got
+    // clamped to ≥ lo.
+    const hours: number[] = [];
+    if (lo <= hi) {
+      for (let h = lo; h <= hi; h++) hours.push(h);
+    } else {
+      for (let h = lo; h <= 23; h++) hours.push(h);
+      for (let h = 0; h <= hi; h++) hours.push(h);
+    }
+
+    // Schedule each hour individually. Wrap in try/catch so iOS's 64-
+    // pending-notifications limit doesn't silently swallow some hours.
+    let failed = 0;
+    for (const h of hours) {
+      try {
+        await Notifications.scheduleNotificationAsync({
+          identifier: `water_h${h}`,
+          content: {
+            title: 'Hydration check 💧',
+            body: 'Time to sip some water.',
+            sound: true,
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            channelId: 'default',
+          } as any,
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DAILY,
+            hour: h,
+            minute: 0,
+          } as any,
+        });
+      } catch (e) {
+        failed++;
+        console.warn(`[reminders] failed to schedule water_h${h}`, e);
+      }
+    }
+    if (failed > 0) {
+      showNutrinoAlert({
+        title: 'Couldn\'t schedule all reminders',
+        message: `${failed} hour(s) failed — you may have too many other reminders set on this device.`,
+        tone: 'warning',
       });
     }
   };
@@ -515,6 +547,12 @@ export default function RemindersScreen() {
                     </React.Fragment>
                   ))}
                 </View>
+                <View style={styles.smartRow}>
+                  <Ionicons name="sparkles" size={11} color="#10b981" style={{ marginRight: 5 }} />
+                  <Text style={[styles.tapHint, { color: '#10b981', marginTop: 0 }]}>
+                    Auto-skips meals you've already logged today
+                  </Text>
+                </View>
                 <Text style={[styles.tapHint, { color: textSecondary }]}>Tap a time to change it</Text>
               </EntranceView>
             )}
@@ -567,7 +605,15 @@ export default function RemindersScreen() {
                 <View style={styles.quietRow}>
                   <Ionicons name="moon" size={11} color={textSecondary} style={{marginRight: 5}} />
                   <Text style={[styles.tapHint, { color: textSecondary, marginTop: 0 }]}>
-                    Quiet hours: {fmt(waterEnd, 0)} → {fmt(waterStart, 0)} (no nudges)
+                    {waterStart <= waterEnd
+                      ? `Quiet hours: ${fmt(waterEnd, 0)} → ${fmt(waterStart, 0)} (no nudges)`
+                      : `Overnight window: ${fmt(waterStart, 0)} → ${fmt(waterEnd, 0)} next day`}
+                  </Text>
+                </View>
+                <View style={styles.smartRow}>
+                  <Ionicons name="sparkles" size={11} color="#10b981" style={{ marginRight: 5 }} />
+                  <Text style={[styles.tapHint, { color: '#10b981', marginTop: 0 }]}>
+                    Auto-stops once you've hit your daily water goal
                   </Text>
                 </View>
               </EntranceView>
@@ -598,6 +644,14 @@ export default function RemindersScreen() {
                 ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'}
               />
             </View>
+            {streakAlertEnabled && (
+              <View style={styles.smartRow}>
+                <Ionicons name="sparkles" size={11} color="#10b981" style={{ marginRight: 5 }} />
+                <Text style={[styles.tapHint, { color: '#10b981', marginTop: 0 }]}>
+                  Auto-skips if you've already logged today
+                </Text>
+              </View>
+            )}
           </View>
         </EntranceView>
 
@@ -643,6 +697,14 @@ export default function RemindersScreen() {
                 thumbColor={proteinNudgeEnabled ? '#14b8a6' : (isDark ? '#94a3b8' : '#fff')}
                 ios_backgroundColor={isDark ? 'rgba(255,255,255,0.1)' : '#cbd5e1'} />
             </View>
+            {proteinNudgeEnabled && (
+              <View style={styles.smartRow}>
+                <Ionicons name="sparkles" size={11} color="#10b981" style={{ marginRight: 5 }} />
+                <Text style={[styles.tapHint, { color: '#10b981', marginTop: 0 }]}>
+                  Auto-skips if you've already hit your protein target
+                </Text>
+              </View>
+            )}
           </View>
         </EntranceView>
 
@@ -809,6 +871,10 @@ const styles = StyleSheet.create({
   timeValue: { fontSize: 15, fontWeight: '800' },
   tapHint: { fontSize: 11, fontWeight: '600', marginTop: 8, textAlign: 'center', fontStyle: 'italic' },
   quietRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  /** "Smart skip enabled" hint row — used wherever a reminder is now
+   *  auto-suppressed by the notification handler (water, meals, streak,
+   *  protein). Tells the user why they might NOT see a notification. */
+  smartRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 6 },
 
   // ───────── Test button ─────────
   diagnosticBtn: {

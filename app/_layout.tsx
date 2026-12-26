@@ -19,17 +19,113 @@ import { ErrorBoundary } from '../src/components/ErrorBoundary';
 // Prevent native splash from hiding abruptly
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Global notification configuration. The cast keeps backwards-compat with
-// older expo-notifications types (which used `shouldShowAlert`) while
-// satisfying newer ones that require `shouldShowBanner` / `shouldShowList`.
+/**
+ * Smart notification handler — suppresses reminders the user has already
+ * earned the right to ignore.
+ *
+ * The schedule pre-queues notifications hours in advance, so the only way
+ * to "not show" a reminder once it's due is to filter it here. We check:
+ *
+ *  - `water_h{N}` notifications: skip if today's logged water already ≥
+ *    the user's daily goal. (The original bug: hourly reminders kept
+ *    firing all afternoon even after the user had hit their target.)
+ *  - `meal_{breakfast|lunch|dinner}` notifications: skip if the user
+ *    already logged a food entry for that meal type today.
+ *  - `protein_pace` (daily 7 PM): skip if protein target hit.
+ *  - `streak_at_risk` (daily 8 PM): skip if user already logged today.
+ *
+ * Falls through to "show everything" on any read error so a Firebase
+ * issue or corrupted log never kills the user's reminders entirely.
+ */
+const SHOW_ALL = {
+  shouldShowAlert: true,
+  shouldShowBanner: true,
+  shouldShowList: true,
+  shouldPlaySound: true,
+  shouldSetBadge: true,
+} as any;
+const SUPPRESS = {
+  shouldShowAlert: false,
+  shouldShowBanner: false,
+  shouldShowList: false,
+  shouldPlaySound: false,
+  shouldSetBadge: false,
+} as any;
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  } as any),
+  handleNotification: async (notification) => {
+    try {
+      const id = notification.request.identifier;
+      // Lazy-import storage keys via AsyncStorage directly to avoid bundling
+      // the whole storage module into the notification handler closure.
+      const { default: AsyncStorageMod } = await import('@react-native-async-storage/async-storage');
+
+      // Today's date in local time (YYYY-MM-DD)
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const today = `${yyyy}-${mm}-${dd}`;
+
+      // ── Water suppression ─────────────────────────────────────────
+      if (id.startsWith('water_h')) {
+        const [[, logV], [, profileV]] = await AsyncStorageMod.multiGet([
+          `@nutrino_logs_${today}`,
+          '@nutrino_profile',
+        ]);
+        if (logV && profileV) {
+          const log = JSON.parse(logV);
+          const profile = JSON.parse(profileV);
+          const consumed = log?.waterIntake ?? 0;
+          const target = profile?.waterGoal ?? 8;
+          if (consumed >= target) return SUPPRESS; // goal hit — quiet
+        }
+      }
+
+      // ── Meal suppression ──────────────────────────────────────────
+      if (id.startsWith('meal_')) {
+        const mealType = id.replace('meal_', ''); // breakfast | lunch | dinner
+        const [[, logV]] = await AsyncStorageMod.multiGet([`@nutrino_logs_${today}`]);
+        if (logV) {
+          const log = JSON.parse(logV);
+          const alreadyLogged = (log?.foods || []).some(
+            (f: any) => f?.mealType === mealType
+          );
+          if (alreadyLogged) return SUPPRESS;
+        }
+      }
+
+      // ── Protein-pace suppression ──────────────────────────────────
+      if (id === 'protein_pace') {
+        const [[, logV], [, profileV]] = await AsyncStorageMod.multiGet([
+          `@nutrino_logs_${today}`,
+          '@nutrino_profile',
+        ]);
+        if (logV && profileV) {
+          const log = JSON.parse(logV);
+          const profile = JSON.parse(profileV);
+          const consumedP = log?.totalProtein ?? 0;
+          const targetP = profile?.macroSplit?.protein ?? 0;
+          if (targetP > 0 && consumedP >= targetP) return SUPPRESS;
+        }
+      }
+
+      // ── Streak-at-risk suppression ────────────────────────────────
+      if (id === 'streak_at_risk') {
+        const [[, logV]] = await AsyncStorageMod.multiGet([`@nutrino_logs_${today}`]);
+        if (logV) {
+          const log = JSON.parse(logV);
+          // If user logged ≥1 food today, the streak isn't at risk — quiet.
+          if ((log?.foods || []).length > 0) return SUPPRESS;
+        }
+      }
+    } catch (e) {
+      // Read failed — fall through to "show". Better to over-notify than
+      // accidentally suppress everything.
+      console.warn('[notif handler] suppression check failed', e);
+    }
+    return SHOW_ALL;
+  },
 });
 
 export default function RootLayout() {
